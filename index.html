@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Заготовки">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Заготовочный цех</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1f2a24;--mute:#7a8580;--line:#e6e1d6;--acc:#2f7d5b;--acc2:#e7f2ec;--red:#c4452f}
+@media(prefers-color-scheme:dark){:root{--bg:#141815;--card:#1e2420;--ink:#eef2ee;--mute:#8d9a93;--line:#2c3430;--acc:#4cb887;--acc2:#1f3329;--red:#ff7a63}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 8px}
+h1{margin:0;font-size:28px;letter-spacing:-.5px}
+.sub{color:var(--mute);font-size:14px;margin-top:2px}
+.tabs{display:flex;background:var(--line);border-radius:12px;padding:3px;margin:12px 0 0}
+.tabs button{flex:1;border:0;background:none;color:var(--mute);font:600 15px inherit;padding:8px;border-radius:9px}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+main{padding:0 16px}
+.card{background:var(--card);border-radius:16px;margin:10px 0;overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row .n{flex:1;min-width:0}
+.row .n b{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis}
+.row .n i{font-style:normal;color:var(--mute);font-size:13px}
+.q{color:var(--acc);font-weight:700;white-space:nowrap}
+.sec{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:18px 4px 0;display:flex;align-items:center;justify-content:space-between}
+.plus{width:30px;height:30px;border-radius:50%;border:0;background:var(--acc2);color:var(--acc);font:600 22px/1 inherit;display:grid;place-items:center;padding:0}
+.x{border:0;background:none;color:var(--mute);font-size:22px;padding:4px 8px}
+.empty{text-align:center;color:var(--mute);padding:40px 20px}
+.pick{padding:13px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;width:100%;border-left:0;border-right:0;border-top:0;background:none;color:inherit;font:inherit;text-align:left}
+.pick:last-child{border-bottom:0}
+.pick span{color:var(--mute);font-size:14px}
+input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+.search{margin:4px 0 6px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:10px}
+.btn{flex:1;border:0;border-radius:14px;padding:15px;font:700 17px inherit;background:var(--acc);color:#fff}
+.btn.sec2{background:var(--card);color:var(--ink);flex:0 0 auto;padding:15px 18px}
+.btn:disabled{opacity:.4}
+.sheet{position:fixed;inset:0;background:#0006;display:none;align-items:flex-end;z-index:20}
+.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h2{margin:0 0 12px;font-size:21px}
+.step{display:flex;gap:10px;align-items:center;margin:12px 0}
+.step button{width:56px;height:56px;border-radius:16px;border:0;background:var(--acc2);color:var(--acc);font:600 30px inherit}
+.step input{text-align:center;font-size:28px;font-weight:700;padding:10px}
+.fld{margin:10px 0}
+.fld label{display:block;font-size:13px;color:var(--mute);margin:0 0 4px 2px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:15px;opacity:0;transition:.25s;pointer-events:none;z-index:30}
+.toast.on{opacity:1}
+.link{color:var(--red);background:none;border:0;font:inherit;padding:10px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Заготовки</h1>
+  <div class="sub" id="sub"></div>
+  <div class="tabs"><button id="t1" class="on">Список</button><button id="t2">Справочник</button></div>
+</header>
+<main id="main"></main>
+<div class="bar" id="bar"></div>
+
+<div class="sheet" id="pickS"><div>
+  <h2>Выберите заготовку</h2>
+  <input class="search" id="q" placeholder="Поиск или новое название" autocomplete="off">
+  <div class="card" id="pl"></div>
+  <button class="btn sec2" style="width:100%" onclick="closeS('pickS')">Закрыть</button>
+</div></div>
+
+<div class="sheet" id="qtyS"><div>
+  <h2 id="qn"></h2>
+  <div class="sub" id="qm"></div>
+  <div class="step"><button id="mi">−</button><input id="qv" inputmode="decimal" placeholder="0"><button id="pl2">+</button></div>
+  <div class="fld"><label>Единица</label><select id="qu"></select></div>
+  <div class="bar" style="position:static;padding:8px 0 0">
+    <button class="btn sec2" onclick="closeS('qtyS')">Отмена</button>
+    <button class="btn" id="qok">Добавить</button>
+  </div>
+</div></div>
+
+<div class="sheet" id="itemS"><div>
+  <h2 id="itT">Новая заготовка</h2>
+  <div class="fld"><label>Название</label><input id="in"></div>
+  <div class="g2">
+    <div class="fld"><label>Ед. изм.</label><select id="iu"></select></div>
+    <div class="fld"><label>Мин. остаток</label><input id="im" inputmode="decimal"></div>
+  </div>
+  <div class="fld"><label>Раздел</label><select id="ig"><option>Кулинарные заготовки</option><option>Мясные заготовки</option></select></div>
+  <div class="bar" style="position:static;padding:8px 0 0">
+    <button class="btn sec2" onclick="closeS('itemS')">Отмена</button>
+    <button class="btn" id="iok">Сохранить</button>
+  </div>
+  <button class="link" id="idel">Удалить из справочника</button>
+</div></div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
