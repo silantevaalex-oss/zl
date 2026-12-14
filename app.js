@@ -1,15 +1,14 @@
 const $=s=>document.querySelector(s);
-const UNITS=['','кг','л','шт','порц'];
 const GROUPS=['Кулинарные заготовки','Мясные заготовки'];
 const SEED=(()=>{
   const c=[['Кур бульон',1],['Луковый суп',1],['Голландский',.3],['Мусс пармезан',.6],['Грибной соус',.6],['Биск',1],['Мусс грибной',1],['Джем',.5],['Томатный ббк',.3],['Соус бургер',.3],['Д/м',2],['Прованское масло',''],['Нуазетт',4],['Крем пончики',1],['Масса творог',1],['Пюре корнеплод',.5],['Паштет',1],['Улитки',1],['Начинка на блины',.5],['Лук мармелад',.2]];
   const m=[['Бавет стейк',1],['Фарш гов',2],['Фарш индейка',1],['Куриное филе',3],['Лосось',1.5],['Креветки',3],['Креветки панцирь',3],['Краб',1],['Тунец',2],['Бавет Тт',3],['Лосось Тт',3]];
-  let id=0;const mk=(a,g)=>a.map(([n,min])=>({id:++id,name:n,unit:'',min,group:g}));
+  let id=0;const mk=(a,g)=>a.map(([n,min])=>({id:++id,name:n,unit:'кг',min,group:g}));
   return [...mk(c,'Кулинарные заготовки'),...mk(m,'Мясные заготовки')];
 })();
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let cat=load('zl_cat',SEED), list=load('zl_list',[]), sent=load('zl_sent',false), cur=null, edit=null, busy=false;
+let cat=load('zl_cat',SEED).map(c=>({...c,unit:'кг'})), list=load('zl_list',[]).map(l=>({...l,unit:'кг'})), sent=load('zl_sent',false), cur=null, edit=null, busy=false;
 const nid=()=>Math.max(0,...cat.map(c=>c.id))+1;
 const fmt=n=>String(+(+n).toFixed(2)).replace('.',',');
 const num=s=>parseFloat(String(s).replace(',','.'));
@@ -29,20 +28,19 @@ function render(){
   $('#today').textContent=longDate();
   $('#sCount').textContent=list.length;
   const s=$('#sSent');s.textContent=sent?'Да':'Нет';s.style.color=sent?'var(--good)':'';
-  $('#list').innerHTML=list.length?list.map((l,i)=>`<div class="row"><div class="n">${esc(l.name)}<small>${esc(groupOf(l).split(' ')[0])}</small></div><span class="q">${fmt(l.qty)} ${esc(l.unit)}</span><button class="x" data-del="${i}" aria-label="Удалить">×</button></div>`).join(''):'<div class="empty">Список пуст.<br>Нажмите «Добавить заготовку».</div>';
+  $('#list').innerHTML=list.length?list.map((l,i)=>`<div class="row"><div class="n">${esc(l.name)}<small>${esc(groupOf(l).split(' ')[0])}</small></div><span class="q">${fmt(l.qty)} кг</span><button class="x" data-del="${i}" aria-label="Удалить">×</button></div>`).join(''):'<div class="empty">Список пуст.<br>Нажмите «Добавить заготовку».</div>';
   $('#list').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{list.splice(+b.dataset.del,1);changed();render()});
   $('#share').disabled=!list.length;
 }
 function renderCat(){
   $('#cat').innerHTML=GROUPS.map(g=>`<div class="csec">${g}<button class="plus" data-add="${g}" aria-label="Добавить">+</button></div><div class="panel">${
-    cat.filter(c=>c.group==g).map(c=>`<button class="pick" data-e="${c.id}"><div>${esc(c.name)}</div><span>${c.min!==''?'мин '+fmt(c.min)+' '+esc(c.unit):esc(c.unit)}</span></button>`).join('')||'<div class="empty">Пусто</div>'}</div>`).join('');
+    cat.filter(c=>c.group==g).map(c=>`<button class="pick" data-e="${c.id}"><div>${esc(c.name)}</div><span>${c.min!==''?'мин '+fmt(c.min)+' кг':''}</span></button>`).join('')||'<div class="empty">Пусто</div>'}</div>`).join('');
   $('#cat').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openItem(null,b.dataset.add));
   $('#cat').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>openItem(cat.find(c=>c.id==b.dataset.e)));
 }
 $('#toCat').onclick=()=>show('cat');$('#back').onclick=()=>{show('home');render()};
 
 /* ---------- выбор и количество ---------- */
-function fillUnits(sel,v){sel.innerHTML=UNITS.map(u=>`<option value="${u}">${u||'—'}</option>`).join('');sel.value=v||''}
 $('#add').onclick=()=>{$('#q').value='';drawPick();openS('pickS')};
 function drawPick(){
   const q=$('#q').value.trim().toLowerCase();
@@ -53,26 +51,25 @@ function drawPick(){
   const n=$('#pl').querySelector('[data-new]');if(n)n.onclick=()=>{closeS('pickS');openItem(null,GROUPS[0],$('#q').value.trim(),true)};
 }
 $('#q').oninput=drawPick;
-function openQty(c){cur=c;$('#qn').textContent=c.name;$('#qm').textContent=c.min!==''?'Мин. остаток: '+fmt(c.min)+' '+c.unit:'';fillUnits($('#qu'),c.unit);$('#qv').value='';openS('qtyS');setTimeout(()=>$('#qv').focus(),250)}
+function openQty(c){cur=c;$('#qn').textContent=c.name;$('#qm').textContent=c.min!==''?'Мин. остаток: '+fmt(c.min)+' кг':'';$('#qv').value='';openS('qtyS');setTimeout(()=>$('#qv').focus(),250)}
 const step=d=>{const v=(num($('#qv').value)||0)+d;$('#qv').value=v>0?fmt(v):''};
 $('#mi').onclick=()=>step(-.5);$('#pl2').onclick=()=>step(.5);
 $('#qok').onclick=()=>{
   const q=num($('#qv').value);if(!(q>0)){toast('Введите количество');return}
-  const u=$('#qu').value, ex=list.find(l=>l.id==cur.id&&l.unit==u);
-  if(ex)ex.qty+=q;else list.push({id:cur.id,name:cur.name,qty:q,unit:u});
-  if(u!==cur.unit){cur.unit=u;save('zl_cat',cat)}
+  const ex=list.find(l=>l.id==cur.id);
+  if(ex)ex.qty+=q;else list.push({id:cur.id,name:cur.name,qty:q,unit:'кг'});
   changed();closeS('qtyS');show('home');render();
 };
 
 /* ---------- справочник: добавить / изменить ---------- */
 function openItem(c,group,name='',thenQty=false){
   edit=c;$('#itT').textContent=c?'Заготовка':'Новая заготовка';
-  $('#in').value=c?c.name:name;fillUnits($('#iu'),c?c.unit:'');
+  $('#in').value=c?c.name:name;
   $('#im').value=c&&c.min!==''?fmt(c.min):'';$('#ig').value=c?c.group:group;
   $('#idel').style.display=c?'':'none';openS('itemS');
   $('#iok').onclick=()=>{
     const n=$('#in').value.trim();if(!n){toast('Введите название');return}
-    const o={name:n,unit:$('#iu').value,min:$('#im').value.trim()===''?'':num($('#im').value),group:$('#ig').value};
+    const o={name:n,unit:'кг',min:$('#im').value.trim()===''?'':num($('#im').value),group:$('#ig').value};
     let it=edit;if(it)Object.assign(it,o);else{it={id:nid(),...o};cat.push(it)}
     save('zl_cat',cat);closeS('itemS');
     if(thenQty)openQty(it);else{renderCat();render()}
@@ -112,11 +109,10 @@ function buildXlsx(){
   put(0,4,GROUPS[0],4);put(6,4,GROUPS[1],4);
   const H=['Наименование заготовки','Ед.','Мин. остаток','Факт. остаток','Нужно сделать'];
   H.forEach((h,i)=>{put(i,5,h,5);put(6+i,5,h,5)});
-  const need={};list.forEach(l=>{need[l.id]=need[l.id]||{q:0,u:l.unit};need[l.id].q+=l.qty;need[l.id].u=l.unit||need[l.id].u});
-  const fill=(g,c0)=>{let r=6;cat.filter(c=>c.group==g).forEach(c=>{
-    const n=need[c.id];
-    put(c0,r,c.name,3);put(c0+1,r,(n&&n.u)||c.unit,6);put(c0+2,r,c.min===''?null:c.min,7);put(c0+3,r,null,7);put(c0+4,r,n?n.q:null,8);r++});return r};
-  const last=Math.max(fill(GROUPS[0],0),fill(GROUPS[1],6))-1;
+  const need={};list.forEach(l=>{need[l.id]=(need[l.id]||0)+l.qty});
+  const fill=(g,c0)=>{let r=6;cat.filter(c=>c.group==g&&need[c.id]).forEach(c=>{
+    put(c0,r,c.name,3);put(c0+1,r,'кг',6);put(c0+2,r,c.min===''?null:c.min,7);put(c0+3,r,null,7);put(c0+4,r,need[c.id],8);r++});return r};
+  const last=Math.max(fill(GROUPS[0],0),fill(GROUPS[1],6),7)-1;
   let rows='';
   for(let r=1;r<=last;r++){
     let cs='';
@@ -142,7 +138,7 @@ function buildXlsx(){
 /* ---------- отправка в Telegram ---------- */
 function tableText(){
   let t='ЗАГОТОВОЧНЫЙ ЦЕХ\nДата: '+dateStr()+'\n';
-  for(const g of GROUPS){const ls=list.filter(l=>groupOf(l)==g);if(ls.length)t+='\n'+g+':\n'+ls.map(l=>'• '+l.name+' — '+fmt(l.qty)+(l.unit?' '+l.unit:'')).join('\n')+'\n'}
+  for(const g of GROUPS){const ls=list.filter(l=>groupOf(l)==g);if(ls.length)t+='\n'+g+':\n'+ls.map(l=>'• '+l.name+' — '+fmt(l.qty)+' кг').join('\n')+'\n'}
   return t.trim();
 }
 $('#share').onclick=async()=>{

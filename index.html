@@ -26,18 +26,17 @@
   <h2 class="today" id="today"></h2>
   <div class="stats">
     <div class="stat"><span>Позиций</span><strong id="sCount">0</strong></div>
-    <div class="stat"><span>Отправлен</span><strong id="sSent">Нет</strong></div>
+    <div class="stat"><span>Отправлено</span><strong id="sSent">Нет</strong></div>
   </div>
   <button class="create" id="add" type="button">
     <span class="ci">+</span>
-    <span class="ct"><strong>Добавить заготовку</strong><small>Выбрать из справочника или ввести новую</small></span>
+    <span class="ct"><strong>Добавить заготовку</strong><small>Из справочника или новая</small></span>
     <span class="ca">›</span>
   </button>
   <h3 class="sect">Список на сегодня</h3>
   <div class="panel" id="list"></div>
-  <h3 class="sect">Разделы</h3>
-  <div class="tiles">
-    <button class="tile" id="toCat" type="button"><span class="ti">☰</span><strong>Справочник</strong><small>Заготовки и мин. остатки</small><i>↗</i></button>
+    <div class="tiles">
+    <button class="tile" id="toCat" type="button"><span class="ti">☰</span><span class="tt"><strong>Справочник</strong><small>Заготовки и мин. остатки</small></span><i>›</i></button>
   </div>
   
 </main>
@@ -48,7 +47,7 @@
 </main>
 
 <div class="bar" id="bar">
-  <button class="share" id="share" type="button"><strong>Поделиться</strong><small>Файл чек-листа в Telegram</small></button>
+  <button class="share" id="share" type="button"><strong>Поделиться</strong><small>Excel-файл в Telegram</small></button>
 </div>
 
 <div class="sheet" id="pickS"><div>
@@ -62,17 +61,13 @@
   <h2 id="qn"></h2>
   <div class="muted" id="qm"></div>
   <div class="step"><button id="mi" type="button">−</button><input id="qv" inputmode="decimal" placeholder="0"><button id="pl2" type="button">+</button></div>
-  <div class="field"><label>Единица</label><select id="qu"></select></div>
   <div class="two"><button class="btn2" onclick="closeS('qtyS')">Отмена</button><button class="btn1" id="qok">Добавить</button></div>
 </div></div>
 
 <div class="sheet" id="itemS"><div>
   <h2 id="itT">Новая заготовка</h2>
   <div class="field"><label>Название</label><input id="in"></div>
-  <div class="grid2">
-    <div class="field"><label>Ед. изм.</label><select id="iu"></select></div>
-    <div class="field"><label>Мин. остаток</label><input id="im" inputmode="decimal"></div>
-  </div>
+  <div class="field"><label>Мин. остаток, кг</label><input id="im" inputmode="decimal"></div>
   <div class="field"><label>Раздел</label><select id="ig"><option>Кулинарные заготовки</option><option>Мясные заготовки</option></select></div>
   <div class="two"><button class="btn2" onclick="closeS('itemS')">Отмена</button><button class="btn1" id="iok">Сохранить</button></div>
   <button class="link" id="idel">Удалить из справочника</button>
