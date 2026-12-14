@@ -15,62 +15,31 @@
 </head>
 <body>
 <header>
-  <div class="hrow">
-    <h1>Заготовочный цех</h1>
-  </div>
+  <h1>Заготовочный цех</h1>
   <p>Чек-лист кухни</p>
 </header>
-
-<main id="home">
+<main>
   <div class="eyebrow">СЕГОДНЯ</div>
   <h2 class="today" id="today"></h2>
   <div class="stats">
     <div class="stat"><span>Позиций</span><strong id="sCount">0</strong></div>
     <div class="stat"><span>Отправлено</span><strong id="sSent">Нет</strong></div>
   </div>
-  <button class="create" id="add" type="button">
-    <span class="ci">+</span>
-    <span class="ct"><strong>Добавить заготовку</strong><small>Из справочника или новая</small></span>
-    <span class="ca">›</span>
-  </button>
+  <button class="create" id="add" type="button"><span class="ci">+</span><strong>Добавить заготовку</strong></button>
   <h3 class="sect">Список на сегодня</h3>
   <div class="panel" id="list"></div>
-    <div class="tiles">
-    <button class="tile" id="toCat" type="button"><span class="ti">☰</span><span class="tt"><strong>Справочник</strong><small>Заготовки и мин. остатки</small></span><i>›</i></button>
-  </div>
-  
+  <button class="link" id="clr" type="button">Очистить список</button>
 </main>
+<div class="bar"><button class="share" id="share" type="button">Поделиться в Telegram</button></div>
 
-<main id="catalog" class="hidden">
-  <div class="toolbar"><button id="back" type="button">‹ Назад</button><h2>Справочник заготовок</h2></div>
-  <div id="cat"></div>
-</main>
-
-<div class="bar" id="bar">
-  <button class="share" id="share" type="button"><strong>Поделиться</strong><small>Excel-файл в Telegram</small></button>
-</div>
-
-<div class="sheet" id="pickS"><div>
-  <h2>Выберите заготовку</h2>
-  <input id="q" placeholder="Поиск или новое название" autocomplete="off">
-  <div class="panel nopad" id="pl"></div>
-  <button class="btn2" onclick="closeS('pickS')">Закрыть</button>
-</div></div>
-
-<div class="sheet" id="qtyS"><div>
-  <h2 id="qn"></h2>
-  <div class="muted" id="qm"></div>
-  <div class="step"><button id="mi" type="button">−</button><input id="qv" inputmode="decimal" placeholder="0"><button id="pl2" type="button">+</button></div>
-  <div class="two"><button class="btn2" onclick="closeS('qtyS')">Отмена</button><button class="btn1" id="qok">Добавить</button></div>
-</div></div>
-
-<div class="sheet" id="itemS"><div>
-  <h2 id="itT">Новая заготовка</h2>
-  <div class="field"><label>Название</label><input id="in"></div>
-  <div class="field"><label>Мин. остаток, кг</label><input id="im" inputmode="decimal"></div>
-  <div class="field"><label>Раздел</label><select id="ig"><option>Кулинарные заготовки</option><option>Мясные заготовки</option></select></div>
-  <div class="two"><button class="btn2" onclick="closeS('itemS')">Отмена</button><button class="btn1" id="iok">Сохранить</button></div>
-  <button class="link" id="idel">Удалить из справочника</button>
+<div class="sheet" id="addS"><div>
+  <h2>Новая заготовка</h2>
+  <input id="nm" placeholder="Название" autocomplete="off" list="nl" enterkeyhint="next">
+  <datalist id="nl"></datalist>
+  <div class="seg"><button type="button" data-g="Кулинарные заготовки">Кулинарные</button><button type="button" data-g="Мясные заготовки">Мясные</button></div>
+  <div class="step"><button id="mi" type="button">−</button><input id="qv" inputmode="decimal" placeholder="0 кг"><button id="pl2" type="button">+</button></div>
+  <div class="chips"><button type="button" data-v="0,5">0,5</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button></div>
+  <div class="two"><button class="btn2" onclick="closeS('addS')">Отмена</button><button class="btn1" id="ok">Добавить</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>

@@ -1,81 +1,49 @@
 const $=s=>document.querySelector(s);
 const GROUPS=['Кулинарные заготовки','Мясные заготовки'];
-const SEED=(()=>{
-  const c=[['Кур бульон',1],['Луковый суп',1],['Голландский',.3],['Мусс пармезан',.6],['Грибной соус',.6],['Биск',1],['Мусс грибной',1],['Джем',.5],['Томатный ббк',.3],['Соус бургер',.3],['Д/м',2],['Прованское масло',''],['Нуазетт',4],['Крем пончики',1],['Масса творог',1],['Пюре корнеплод',.5],['Паштет',1],['Улитки',1],['Начинка на блины',.5],['Лук мармелад',.2]];
-  const m=[['Бавет стейк',1],['Фарш гов',2],['Фарш индейка',1],['Куриное филе',3],['Лосось',1.5],['Креветки',3],['Креветки панцирь',3],['Краб',1],['Тунец',2],['Бавет Тт',3],['Лосось Тт',3]];
-  let id=0;const mk=(a,g)=>a.map(([n,min])=>({id:++id,name:n,unit:'кг',min,group:g}));
-  return [...mk(c,'Кулинарные заготовки'),...mk(m,'Мясные заготовки')];
-})();
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let cat=load('zl_cat',SEED).map(c=>({...c,unit:'кг'})), list=load('zl_list',[]).map(l=>({...l,unit:'кг'})), sent=load('zl_sent',false), cur=null, edit=null, busy=false;
-const nid=()=>Math.max(0,...cat.map(c=>c.id))+1;
+// перенос старых записей (были из справочника)
+const oldCat=load('zl_cat',[]);
+let list=load('zl_list',[]).map(l=>({name:l.name,qty:l.qty,group:l.group||(oldCat.find(c=>c.id==l.id)||{}).group||GROUPS[0]}));
+let sent=load('zl_sent',false), names=load('zl_names',{}), grp=load('zl_grp',GROUPS[0]), busy=false;
 const fmt=n=>String(+(+n).toFixed(2)).replace('.',',');
 const num=s=>parseFloat(String(s).replace(',','.'));
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(t,ms=2400){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms)}
 const openS=id=>$('#'+id).classList.add('on'), closeS=id=>$('#'+id).classList.remove('on');
 window.closeS=closeS;
-function dateStr(){return new Date().toLocaleDateString('ru-RU')}
-function timeStr(){return new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+const dateStr=()=>new Date().toLocaleDateString('ru-RU');
 function longDate(){const s=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});return s.charAt(0).toUpperCase()+s.slice(1)}
-const groupOf=l=>(cat.find(c=>c.id==l.id)||{group:GROUPS[0]}).group;
 const changed=()=>{sent=false;save('zl_sent',false);save('zl_list',list)};
 
-/* ---------- экраны ---------- */
-function show(v){$('#home').classList.toggle('hidden',v!='home');$('#catalog').classList.toggle('hidden',v!='cat');$('#bar').classList.toggle('hidden',v!='home');window.scrollTo(0,0);if(v=='cat')renderCat()}
 function render(){
   $('#today').textContent=longDate();
   $('#sCount').textContent=list.length;
   const s=$('#sSent');s.textContent=sent?'Да':'Нет';s.style.color=sent?'var(--good)':'';
-  $('#list').innerHTML=list.length?list.map((l,i)=>`<div class="row"><div class="n">${esc(l.name)}<small>${esc(groupOf(l).split(' ')[0])}</small></div><span class="q">${fmt(l.qty)} кг</span><button class="x" data-del="${i}" aria-label="Удалить">×</button></div>`).join(''):'<div class="empty">Список пуст.<br>Нажмите «Добавить заготовку».</div>';
+  $('#list').innerHTML=list.length?list.map((l,i)=>`<div class="row"><div class="n">${esc(l.name)}<small>${esc(l.group.split(' ')[0])}</small></div><span class="q">${fmt(l.qty)} кг</span><button class="x" data-del="${i}" aria-label="Удалить">×</button></div>`).join(''):'<div class="empty">Список пуст.<br>Нажмите «Добавить заготовку».</div>';
   $('#list').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{list.splice(+b.dataset.del,1);changed();render()});
   $('#share').disabled=!list.length;
+  $('#clr').style.display=list.length?'':'none';
+  $('#nl').innerHTML=Object.keys(names).map(n=>`<option value="${esc(n)}">`).join('');
 }
-function renderCat(){
-  $('#cat').innerHTML=GROUPS.map(g=>`<div class="csec">${g}<button class="plus" data-add="${g}" aria-label="Добавить">+</button></div><div class="panel">${
-    cat.filter(c=>c.group==g).map(c=>`<button class="pick" data-e="${c.id}"><div>${esc(c.name)}</div><span>${c.min!==''?'мин '+fmt(c.min)+' кг':''}</span></button>`).join('')||'<div class="empty">Пусто</div>'}</div>`).join('');
-  $('#cat').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openItem(null,b.dataset.add));
-  $('#cat').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>openItem(cat.find(c=>c.id==b.dataset.e)));
-}
-$('#toCat').onclick=()=>show('cat');$('#back').onclick=()=>{show('home');render()};
+$('#clr').onclick=()=>{if(confirm('Очистить список?')){list=[];changed();render()}};
 
-/* ---------- выбор и количество ---------- */
-$('#add').onclick=()=>{$('#q').value='';drawPick();openS('pickS')};
-function drawPick(){
-  const q=$('#q').value.trim().toLowerCase();
-  let h=cat.filter(c=>c.name.toLowerCase().includes(q)).map(c=>`<button class="pick" data-p="${c.id}"><div>${esc(c.name)}</div><span>${esc(c.group.split(' ')[0])}</span></button>`).join('');
-  if(q&&!cat.some(c=>c.name.toLowerCase()==q))h+=`<button class="pick" data-new="1"><div>+ Добавить «${esc($('#q').value.trim())}»</div></button>`;
-  $('#pl').innerHTML=h||'<div class="empty">Ничего нет</div>';
-  $('#pl').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{closeS('pickS');openQty(cat.find(c=>c.id==b.dataset.p))});
-  const n=$('#pl').querySelector('[data-new]');if(n)n.onclick=()=>{closeS('pickS');openItem(null,GROUPS[0],$('#q').value.trim(),true)};
-}
-$('#q').oninput=drawPick;
-function openQty(c){cur=c;$('#qn').textContent=c.name;$('#qm').textContent=c.min!==''?'Мин. остаток: '+fmt(c.min)+' кг':'';$('#qv').value='';openS('qtyS');setTimeout(()=>$('#qv').focus(),250)}
+/* ---------- ввод заготовки ---------- */
+function setGrp(g){grp=g;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.g==g))}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setGrp(b.dataset.g));
+$('#add').onclick=()=>{$('#nm').value='';$('#qv').value='';setGrp(grp);openS('addS');setTimeout(()=>$('#nm').focus(),250)};
+$('#nm').oninput=()=>{const g=names[$('#nm').value.trim()];if(g)setGrp(g)};
 const step=d=>{const v=(num($('#qv').value)||0)+d;$('#qv').value=v>0?fmt(v):''};
 $('#mi').onclick=()=>step(-.5);$('#pl2').onclick=()=>step(.5);
-$('#qok').onclick=()=>{
-  const q=num($('#qv').value);if(!(q>0)){toast('Введите количество');return}
-  const ex=list.find(l=>l.id==cur.id);
-  if(ex)ex.qty+=q;else list.push({id:cur.id,name:cur.name,qty:q,unit:'кг'});
-  changed();closeS('qtyS');show('home');render();
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{$('#qv').value=b.dataset.v});
+$('#ok').onclick=()=>{
+  const n=$('#nm').value.trim().replace(/\s+/g,' ');if(!n){toast('Введите название');return}
+  const q=num($('#qv').value);if(!(q>0)){toast('Выберите количество');return}
+  const ex=list.find(l=>l.group==grp&&l.name.toLowerCase()==n.toLowerCase());
+  if(ex)ex.qty+=q;else list.push({name:n,qty:q,group:grp});
+  names[n]=grp;save('zl_names',names);save('zl_grp',grp);
+  changed();closeS('addS');render();
 };
-
-/* ---------- справочник: добавить / изменить ---------- */
-function openItem(c,group,name='',thenQty=false){
-  edit=c;$('#itT').textContent=c?'Заготовка':'Новая заготовка';
-  $('#in').value=c?c.name:name;
-  $('#im').value=c&&c.min!==''?fmt(c.min):'';$('#ig').value=c?c.group:group;
-  $('#idel').style.display=c?'':'none';openS('itemS');
-  $('#iok').onclick=()=>{
-    const n=$('#in').value.trim();if(!n){toast('Введите название');return}
-    const o={name:n,unit:'кг',min:$('#im').value.trim()===''?'':num($('#im').value),group:$('#ig').value};
-    let it=edit;if(it)Object.assign(it,o);else{it={id:nid(),...o};cat.push(it)}
-    save('zl_cat',cat);closeS('itemS');
-    if(thenQty)openQty(it);else{renderCat();render()}
-  };
-}
-$('#idel').onclick=()=>{if(edit&&confirm('Удалить «'+edit.name+'» из справочника?')){cat=cat.filter(c=>c!==edit);save('zl_cat',cat);closeS('itemS');renderCat()}};
 
 /* ---------- файл чек-листа (.xlsx) ---------- */
 const enc=new TextEncoder();
@@ -109,9 +77,8 @@ function buildXlsx(){
   put(0,4,GROUPS[0],4);put(6,4,GROUPS[1],4);
   const H=['Наименование заготовки','Ед.','Мин. остаток','Факт. остаток','Нужно сделать'];
   H.forEach((h,i)=>{put(i,5,h,5);put(6+i,5,h,5)});
-  const need={};list.forEach(l=>{need[l.id]=(need[l.id]||0)+l.qty});
-  const fill=(g,c0)=>{let r=6;cat.filter(c=>c.group==g&&need[c.id]).forEach(c=>{
-    put(c0,r,c.name,3);put(c0+1,r,'кг',6);put(c0+2,r,c.min===''?null:c.min,7);put(c0+3,r,null,7);put(c0+4,r,need[c.id],8);r++});return r};
+  const fill=(g,c0)=>{let r=6;const m={};list.filter(l=>l.group==g).forEach(l=>{const k=l.name.trim().toLowerCase();(m[k]=m[k]||{name:l.name.trim(),q:0}).q+=l.qty});
+    Object.values(m).forEach(x=>{put(c0,r,x.name,3);put(c0+1,r,'кг',6);put(c0+2,r,null,7);put(c0+3,r,null,7);put(c0+4,r,x.q,8);r++});return r};
   const last=Math.max(fill(GROUPS[0],0),fill(GROUPS[1],6),7)-1;
   let rows='';
   for(let r=1;r<=last;r++){
@@ -138,7 +105,7 @@ function buildXlsx(){
 /* ---------- отправка в Telegram ---------- */
 function tableText(){
   let t='ЗАГОТОВОЧНЫЙ ЦЕХ\nДата: '+dateStr()+'\n';
-  for(const g of GROUPS){const ls=list.filter(l=>groupOf(l)==g);if(ls.length)t+='\n'+g+':\n'+ls.map(l=>'• '+l.name+' — '+fmt(l.qty)+' кг').join('\n')+'\n'}
+  for(const g of GROUPS){const ls=list.filter(l=>l.group==g);if(ls.length)t+='\n'+g+':\n'+ls.map(l=>'• '+l.name+' — '+fmt(l.qty)+' кг').join('\n')+'\n'}
   return t.trim();
 }
 $('#share').onclick=async()=>{
@@ -158,5 +125,5 @@ $('#share').onclick=async()=>{
   busy=false;render();
 };
 
-show('home');render();
+render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
