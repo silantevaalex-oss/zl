@@ -17,7 +17,6 @@
 <header>
   <div class="hrow">
     <h1>Заготовочный цех</h1>
-    <button id="gbtn" class="gbtn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg><span id="gtxt">Google</span></button>
   </div>
   <p>Чек-лист кухни</p>
 </header>
@@ -27,7 +26,7 @@
   <h2 class="today" id="today"></h2>
   <div class="stats">
     <div class="stat"><span>Позиций</span><strong id="sCount">0</strong></div>
-    <div class="stat"><span>В таблице</span><strong id="sSent">Нет</strong></div>
+    <div class="stat"><span>Отправлен</span><strong id="sSent">Нет</strong></div>
   </div>
   <button class="create" id="add" type="button">
     <span class="ci">+</span>
@@ -39,9 +38,8 @@
   <h3 class="sect">Разделы</h3>
   <div class="tiles">
     <button class="tile" id="toCat" type="button"><span class="ti">☰</span><strong>Справочник</strong><small>Заготовки и мин. остатки</small><i>↗</i></button>
-    <button class="tile" id="toSheet" type="button"><span class="ti">▦</span><strong>Таблица</strong><small>Открыть в Google</small><i>↗</i></button>
   </div>
-  <div class="foot" id="gstatus"></div>
+  
 </main>
 
 <main id="catalog" class="hidden">
@@ -50,7 +48,7 @@
 </main>
 
 <div class="bar" id="bar">
-  <button class="share" id="share" type="button"><strong>Поделиться</strong><small>В таблицу и в Telegram</small></button>
+  <button class="share" id="share" type="button"><strong>Поделиться</strong><small>Файл чек-листа в Telegram</small></button>
 </div>
 
 <div class="sheet" id="pickS"><div>
