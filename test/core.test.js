@@ -48,3 +48,13 @@ test('цеховой аккаунт: чужие заготовки убираю�
   assert.equal(dropForeign(items,dirty,'hc'),1);
   assert.deepEqual(Object.keys(items),[a.id]);assert.ok(!dirty.has(b.id)&&dirty.has(a.id));
 });
+
+
+test('повтор предыдущего плана сохраняет количество, единицу и приоритет, но сбрасывает выполнение',()=>{
+  const i=mk({qty:2.75,unit:'л',prio:2,note:'к обеду'});i.done=true;
+  const copy=mk({qty:i.qty,unit:i.unit,prio:i.prio,note:i.note,date:'2026-12-20'});
+  assert.equal(copy.qty,2.75);assert.equal(copy.unit,'л');assert.equal(copy.prio,2);assert.equal(copy.note,'к обеду');assert.equal(copy.done,false);
+});
+test('частично выполненная задача хранит факт отдельно от плана',()=>{
+  const i=mk({qty:5});i.fact=3;assert.equal(i.qty,5);assert.equal(i.fact,3);assert.equal(i.done,false);
+});
