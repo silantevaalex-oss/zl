@@ -35,8 +35,15 @@ function tagsOf(i,showSt,today,mode){
   return t?'<div>'+t+'</div>':'';
 }
 function row(i,mode,today,showSt){
-  const sub=i.done?('Сделано'+(i.doneBy?' · '+esc(i.doneBy):'')+(i.doneAt?' · '+new Date(i.doneAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'')):esc(i.note);
-  return '<button type="button" class="task p'+i.prio+(i.done?' done':'')+'" data-id="'+i.id+'"><span class="chk">✓</span><span class="nm">'+tagsOf(i,showSt,today,mode)+'<b>'+esc(i.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><span class="qty">'+fmtQty(i.qty)+'<small>'+esc(i.unit)+'</small></span></button>';
+  const parts=[];
+  if(i.done)parts.push('Сделано'+(i.doneBy?' · '+esc(i.doneBy):'')+(i.doneAt?' · '+new Date(i.doneAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):''));
+  else{
+    if(i.fact>0)parts.push('<span class="fact">Сделано '+fmtQty(i.fact)+' из '+fmtQty(i.qty)+' '+esc(i.unit)+'</span>');
+    if(i.note)parts.push(esc(i.note));
+  }
+  let sub=parts.join(' · ');
+  if(i.cnote)sub+=(sub?'<br>':'')+'💬 '+esc(i.cnote);
+  return '<div role="button" tabindex="0" class="task p'+i.prio+(i.done?' done':'')+'" data-id="'+i.id+'"><span class="chk">✓</span><span class="nm">'+tagsOf(i,showSt,today,mode)+'<b>'+esc(i.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><span class="qty">'+fmtQty(i.qty)+'<small>'+esc(i.unit)+'</small></span>'+(mode=='today'?'<span class="more" data-more aria-label="Подробнее">⋯</span>':'')+'</div>';
 }
 
 function renderChips(list,today){
@@ -102,8 +109,10 @@ $('#main').onclick=e=>{
   const t=e.target.closest('.task');
   if(t){
     const i=S.items[t.dataset.id];if(!i)return;
+    if(S.tab=='today'&&e.target.closest('[data-more]')){openTask(i.id);return}
     if(S.tab=='today'){
       i.done=!i.done;i.doneAt=i.done?Date.now():0;i.doneBy=i.done?S.device:'';
+      if(i.done&&!(i.fact>0))i.fact=0;
       navigator.vibrate&&navigator.vibrate(12);changed(i);
     }else openItem(i.id);
     return;
@@ -210,6 +219,47 @@ $('#fDel').onclick=()=>{
   const i=S.items[F.id];i.del=true;changed(i);closeItem();
 };
 
+
+/* ---------- подробности задачи: сколько сделано, комментарий, перенос ---------- */
+let T=null;
+function openTask(id){
+  const i=S.items[id];if(!i)return;T=id;
+  $('#tName').textContent=i.name;
+  $('#tInfo').textContent='План: '+fmtQty(i.qty)+' '+i.unit+' · '+stationOf(i.st).name+(i.note?' · '+i.note:'');
+  $('#tFact').value=i.fact>0?fmtQty(i.fact):'';$('#tNote').value=i.cnote||'';
+  $('#taskSheet').classList.add('on');
+}
+const closeTask=()=>{$('#taskSheet').classList.remove('on');T=null};
+const tBump=d=>{const i=S.items[T];if(!i)return;const v=Math.max(0,num($('#tFact').value)+d*stepOf(i.unit));$('#tFact').value=v>0?fmtQty(v):''};
+$('#tMinus').onclick=()=>tBump(-1);$('#tPlus').onclick=()=>tBump(1);
+$('#tAll').onclick=()=>{const i=S.items[T];if(i)$('#tFact').value=fmtQty(i.qty)};
+$('#tCancel').onclick=closeTask;
+$('#taskSheet').onclick=e=>{if(e.target.id=='taskSheet')closeTask()};
+$('#tOk').onclick=()=>{
+  const i=S.items[T];if(!i)return;
+  const f=Math.max(0,num($('#tFact').value));
+  i.fact=f;i.cnote=normName($('#tNote').value);
+  const full=f>=i.qty;
+  if(full&&!i.done){i.done=true;i.doneAt=Date.now();i.doneBy=S.device}
+  else if(!full&&i.done){i.done=false;i.doneAt=0;i.doneBy=''}
+  changed(i);closeTask();
+};
+$('#tTomorrow').onclick=()=>{
+  const i=S.items[T];if(!i)return;
+  const tm=addDays(todayStr(),1),f=Math.max(0,num($('#tFact').value)),cn=normName($('#tNote').value);
+  if(f>0&&f<i.qty){
+    // сделанная часть остаётся за сегодня, остаток переносится на завтра
+    const rest=makeItem({st:i.st,name:i.name,qty:Math.round((i.qty-f)*1000)/1000,unit:i.unit,prio:i.prio,date:tm,note:i.note});
+    S.items[rest.id]=rest;dirty.add(rest.id);
+    Object.assign(i,{qty:f,fact:f,cnote:cn,done:true,doneAt:Date.now(),doneBy:S.device});
+    toast('Остаток '+fmtQty(rest.qty)+' '+i.unit+' перенесён на завтра');
+  }else{
+    Object.assign(i,{date:tm,fact:0,cnote:cn,done:false,doneAt:0,doneBy:''});
+    toast('Перенесено на завтра');
+  }
+  changed(i);closeTask();
+};
+
 /* ---------- синхронизация ---------- */
 let syncing=false,again=false,timer=null,status='off',errMsg='';
 function setStatus(s,msg=''){status=s;errMsg=msg;renderSync()}
@@ -224,7 +274,7 @@ function schedule(){if(!S.kitchen)return;clearTimeout(timer);timer=setTimeout(sy
 function clean(d){
   if(!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||!STATIONS.some(s=>s.id===d.st)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!Number.isFinite(d.ts))return null;
   return{id:d.id,st:d.st,name:normName(d.name),qty:num(d.qty),unit:UNITS.includes(d.unit)?d.unit:'кг',prio:[0,1,2].includes(d.prio)?d.prio:0,
-    date:d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,del:!!d.del,ts:d.ts};
+    date:d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,fact:Math.max(0,num(d.fact)),cnote:normName(d.cnote),del:!!d.del,ts:d.ts};
 }
 
 async function sync(){

@@ -39,3 +39,5 @@ test('подсказки по названию и очистка старых у
   assert.equal(buildHistory(items)['лук фри'].unit,'шт');
   a.del=true;a.ts=1;purgeOld(items,1e12);assert.equal(Object.keys(items).length,0);
 });
+
+test('новая заготовка: факт и комментарий пустые',()=>{const i=mk();assert.equal(i.fact,0);assert.equal(i.cnote,'');assert.equal(i.done,false)});

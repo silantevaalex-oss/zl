@@ -36,7 +36,7 @@ export function makeItem(f,now=Date.now()){
   return touch({
     id:newId(),st:f.st,name:normName(f.name),qty:num(f.qty),unit:f.unit||'кг',
     prio:[0,1,2].includes(f.prio)?f.prio:0,date:f.date,note:normName(f.note),
-    done:false,doneBy:'',doneAt:0,del:false,ts:0
+    done:false,doneBy:'',doneAt:0,fact:0,cnote:'',del:false,ts:0
   },now);
 }
 

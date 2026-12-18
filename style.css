@@ -98,5 +98,8 @@ main{padding:6px 16px 16px;max-width:640px;margin:0 auto}
 .row2{display:flex;gap:8px;margin-top:10px}
 .kv{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px}.kv span{color:var(--muted)}
 
-.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:12px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:30;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-20px);background:var(--ink);color:#fff;padding:12px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:30;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.task .more{flex:0 0 auto;margin:-12px -6px -12px -4px;padding:0 10px;align-self:stretch;display:flex;align-items:center;font-size:24px;font-weight:800;color:var(--muted);line-height:1}
+.task .nm small{line-height:1.4}.fact{color:var(--good);font-weight:700}
+.task{cursor:pointer;-webkit-user-select:none;user-select:none}

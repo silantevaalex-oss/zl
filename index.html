@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <title>Заготовки</title>
 </head>
 <body>
@@ -61,7 +61,19 @@
   <button class="cancel" id="setClose" type="button">Закрыть</button>
 </div></div>
 
+<div class="sheet" id="taskSheet"><div class="card">
+  <h2 id="tName"></h2>
+  <p class="note" id="tInfo"></p>
+  <label for="tFact">Сколько сделано</label>
+  <div class="step"><button id="tMinus" type="button" aria-label="Меньше">−</button><input id="tFact" inputmode="decimal" placeholder="0" autocomplete="off"><button id="tPlus" type="button" aria-label="Больше">+</button></div>
+  <div class="quick"><button id="tAll" type="button">Всё количество по плану</button></div>
+  <label for="tNote">Комментарий (необязательно)</label>
+  <input id="tNote" placeholder="Например, не хватило курицы" autocomplete="off">
+  <div class="two"><button class="btn2" id="tTomorrow" type="button">Остаток на завтра</button><button class="btn1" id="tOk" type="button">Сохранить</button></div>
+  <button class="cancel" id="tCancel" type="button">Отмена</button>
+</div></div>
+
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
