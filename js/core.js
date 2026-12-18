@@ -106,3 +106,17 @@ export function makeCode(rand=n=>{const a=new Uint32Array(n);crypto.getRandomVal
 }
 export const normCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 export const showCode=c=>c.slice(0,5)+'-'+c.slice(5);
+
+
+/** Validate records received from sync. A transfer tombstone intentionally contains no task details. */
+export function cleanRemote(d){
+  if(!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||!STATIONS.some(s=>s.id===d.st)||!Number.isFinite(d.ts))return null;
+  const name=normName(d.name),qty=num(d.qty);
+  const transferTombstone=!!d.del&&!name&&!(qty>0);
+  const parsed=Date.parse(String(d.date||'')+'T00:00:00Z');
+  const dateValid=Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===d.date;
+  if(!transferTombstone&&(!dateValid||!name||!(qty>0)))return null;
+  return{id:d.id,st:d.st,name,qty,unit:UNITS.includes(d.unit)?d.unit:'кг',prio:[0,1,2].includes(d.prio)?d.prio:0,
+    date:transferTombstone?'':d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,
+    fact:Math.min(qty,Math.max(0,num(d.fact))),cnote:normName(d.cnote),del:!!d.del,ts:d.ts};
+}

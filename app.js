@@ -1,5 +1,5 @@
 import {STATIONS,UNITS,PRIOS,stationOf,dropForeign,dstr,addDays,shortDate,longDate,num,fmtQty,normName,key,makeItem,touch,
-  tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode} from './js/core.js';
+  tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode,cleanRemote} from './js/core.js';
 import {pushItems,pullItems,whoami,issueCodes,getCodes} from './js/sync.js';
 
 const $=s=>document.querySelector(s);
@@ -287,13 +287,6 @@ function renderSync(){
 }
 function schedule(){if(!S.kitchen)return;clearTimeout(timer);timer=setTimeout(sync,700);renderSync()}
 
-function clean(d){
-  if(!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||!STATIONS.some(s=>s.id===d.st)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!Number.isFinite(Date.parse(d.date+'T00:00:00Z'))||!Number.isFinite(d.ts))return null;
-  const name=normName(d.name),qty=num(d.qty);
-  if(!name||!(qty>0))return null;
-  return{id:d.id,st:d.st,name,qty,unit:UNITS.includes(d.unit)?d.unit:'кг',prio:[0,1,2].includes(d.prio)?d.prio:0,
-    date:d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,fact:Math.min(qty,Math.max(0,num(d.fact))),cnote:normName(d.cnote),del:!!d.del,ts:d.ts};
-}
 
 async function sync(){
   if(!S.kitchen)return;
@@ -311,7 +304,7 @@ async function sync(){
       // небольшое перекрытие по курсору: транзакции других устройств могут завершиться позже, чем мы прочитали
       const rows=await pullItems(S.kitchen,Math.max(0,S.cursor-200));
       for(const r of rows){
-        const d=clean(r.data);if(!d)continue;
+        const d=cleanRemote(r.data);if(!d)continue;
         const had=S.items[d.id];
         if(mergeRemote(S.items,dirty,d)&&!d.del&&(!had||had.ts<d.ts))updates++;
         S.cursor=Math.max(S.cursor,Number(r.srv)||0);
