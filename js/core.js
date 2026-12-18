@@ -92,6 +92,13 @@ export function buildText(items,date){
   return out.join('\n');
 }
 
+/** Для цеховых аккаунтов: оставляем на телефоне только заготовки своего цеха. */
+export function dropForeign(items,dirty,role){
+  let n=0;
+  for(const [id,i] of Object.entries(items))if(i.st!==role){delete items[id];dirty.delete(id);n++}
+  return n;
+}
+
 export function makeCode(rand=n=>{const a=new Uint32Array(n);crypto.getRandomValues(a);return a}){
   const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=rand(10);let s='';
   for(let i=0;i<10;i++)s+=A[r[i]%A.length];

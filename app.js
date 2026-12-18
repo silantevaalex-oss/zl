@@ -1,6 +1,6 @@
-import {STATIONS,UNITS,PRIOS,stationOf,dstr,addDays,shortDate,longDate,num,fmtQty,normName,key,makeItem,touch,
+import {STATIONS,UNITS,PRIOS,stationOf,dropForeign,dstr,addDays,shortDate,longDate,num,fmtQty,normName,key,makeItem,touch,
   tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode} from './js/core.js';
-import {pushItems,pullItems} from './js/sync.js';
+import {pushItems,pullItems,whoami,issueCodes,getCodes} from './js/sync.js';
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,12 +9,17 @@ const todayStr=()=>dstr(new Date());
 
 /* ---------- состояние ---------- */
 const dirty=new Set();
-let S={items:{},cursor:0,kitchen:'',device:'',station:'',tab:'today',planDate:'',lastSt:'zc',lastSync:0};
+let S={items:{},cursor:0,kitchen:'',device:'',station:'',tab:'today',planDate:'',lastSt:'zc',lastSync:0,role:'admin',codes:{}};
 try{
   const raw=JSON.parse(localStorage.getItem(LS)||'null');
   if(raw&&typeof raw==='object'){S={...S,...raw,items:raw.items&&typeof raw.items==='object'?raw.items:{}};(raw.dirty||[]).forEach(id=>dirty.add(id))}
 }catch{}
 delete S.dirty;
+if(!S.codes||typeof S.codes!=='object')S.codes={};
+if(S.role!=='admin'&&!STATIONS.some(s=>s.id===S.role))S.role='admin';
+// цеховой аккаунт: видит и вводит только свой цех
+const isRestricted=()=>!!S.kitchen&&S.role!=='admin';
+if(isRestricted())dropForeign(S.items,dirty,S.role);
 if(!S.planDate||S.planDate<todayStr())S.planDate=addDays(todayStr(),1);
 purgeOld(S.items);
 
@@ -57,10 +62,14 @@ function render(){
   const today=todayStr();
   if(S.planDate<today)S.planDate=addDays(today,1);
   const isToday=S.tab=='today';
+  const lock=isRestricted();
+  if(lock)S.station=S.role;
+  $('#stations').style.display=lock?'none':'';
+  const pre=lock?stationOf(S.role).name+' · ':'';
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab));
   const tomorrow=addDays(today,1);
   $('.tabs [data-tab=plan] small').textContent=S.planDate==tomorrow?'на завтра':'на '+shortDate(S.planDate);
-  $('#eyebrow').textContent=isToday?'Сегодня · что делать':(S.planDate==tomorrow?'План на завтра':S.planDate==today?'План на сегодня':'План на день');
+  $('#eyebrow').textContent=pre+(isToday?'Сегодня · что делать':(S.planDate==tomorrow?'План на завтра':S.planDate==today?'План на сегодня':'План на день'));
   $('#title').textContent=longDate(isToday?today:S.planDate);
 
   const base=isToday?tasksForToday(S.items,today,''):tasksForDate(S.items,S.planDate,'');
@@ -163,7 +172,7 @@ $('#qMinus').onclick=()=>bump(-1);$('#qPlus').onclick=()=>bump(1);
 $('#fName').oninput=()=>{
   if(F.id)return;
   const h=buildHistory(S.items)[key($('#fName').value)];
-  if(h){F.st=h.st;F.unit=h.unit;if(!$('#fQty').value)$('#fQty').value=fmtQty(h.qty);drawForm()}
+  if(h){F.st=isRestricted()?S.role:h.st;F.unit=h.unit;if(!$('#fQty').value)$('#fQty').value=fmtQty(h.qty);drawForm()}
 };
 $('#fName').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('#fQty').focus()}};
 $('#fQty').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('#fNote').focus()}};
@@ -172,8 +181,9 @@ $('#fNote').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();submit(false)}};
 function openItem(id,date){
   const i=id?S.items[id]:null;
   F.id=id;
-  F.st=i?i.st:(S.station||S.lastSt);F.unit=i?i.unit:'кг';F.prio=i?i.prio:0;
+  F.st=isRestricted()?S.role:i?i.st:(S.station||S.lastSt);F.unit=i?i.unit:'кг';F.prio=i?i.prio:0;
   $('#itemSheet').classList.toggle('edit',!!i);
+  $('#itemSheet').classList.toggle('lock',isRestricted());
   $('#itemTitle').textContent=i?'Изменить заготовку':'Новая заготовка';
   $('#fDate').value=i?i.date:date;$('#fDate').min=i&&i.date<todayStr()?i.date:todayStr();
   $('#fName').value=i?i.name:'';$('#fQty').value=i?fmtQty(i.qty):'';$('#fNote').value=i?i.note:'';
@@ -187,6 +197,7 @@ $('#fCancel').onclick=closeItem;
 $('#itemSheet').onclick=e=>{if(e.target.id=='itemSheet')closeItem()};
 
 function submit(keepOpen){
+  if(isRestricted())F.st=S.role;
   const name=normName($('#fName').value),qty=num($('#fQty').value),date=$('#fDate').value||S.planDate;
   if(!name){toast('Введите название заготовки');$('#fName').focus();return}
   if(!(qty>0)){toast('Укажите количество');$('#fQty').focus();return}
@@ -284,7 +295,7 @@ async function sync(){
   try{
     const ids=[...dirty];
     for(let n=0;n<ids.length;n+=200){
-      const chunk=ids.slice(n,n+200).map(id=>S.items[id]).filter(Boolean);
+      const chunk=ids.slice(n,n+200).map(id=>S.items[id]).filter(it=>it&&(!isRestricted()||it.st===S.role));
       if(chunk.length)await pushItems(S.kitchen,chunk);
       chunk.forEach(it=>{if(S.items[it.id]&&S.items[it.id].ts===it.ts)dirty.delete(it.id)});
     }
@@ -300,6 +311,7 @@ async function sync(){
       }
       if(rows.length<2000||++calls>10)break;
     }
+    if(isRestricted())dropForeign(S.items,dirty,S.role); // заготовки, ушедшие в другой цех
     S.lastSync=Date.now();purgeOld(S.items);save();status='ok';
     syncing=false;render();
     if(updates)toast('Обновлено с другого телефона: '+updates);
@@ -315,54 +327,92 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='
 addEventListener('online',()=>sync());
 
 /* ---------- настройки / подключение кухни ---------- */
+const roleName=r=>r=='admin'?'Администратор (все цеха)':stationOf(r).name;
+const appLink=()=>location.origin+location.pathname;
 function renderSettings(){
   const el=$('#setBody');
   if(el.contains(document.activeElement)&&document.activeElement.tagName=='INPUT')return; // не сбиваем ввод
   const name='<label for="dev">Ваше имя (видно, кто что сделал)</label><input id="dev" value="'+esc(S.device)+'" placeholder="Например, Иван" autocomplete="off">';
   if(!S.kitchen){
-    el.innerHTML='<p class="note">Подключите общую кухню — и список заготовок будет одинаковым на всех телефонах (iPhone и Android). Вечером один записывает, утром остальные видят.</p>'+name+
-      '<button class="cta" id="mk" type="button">Создать общую кухню</button>'+
-      '<label for="jc">Или введите код, который дали на кухне</label><input id="jc" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"><div class="row2"><button class="btn1" id="jn" type="button">Подключиться</button></div>';
-  }else{
-    const t=S.lastSync?new Date(S.lastSync).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'ещё не было';
-    el.innerHTML='<p class="note">Передайте этот код тем, кто будет работать с приложением: на их телефонах — «Подключить» → ввести код.</p><div class="code">'+showCode(S.kitchen)+'</div>'+
-      '<div class="row2"><button class="btn2" id="cp" type="button">Скопировать</button><button class="btn1" id="sh" type="button">Отправить код</button></div>'+name+
-      '<div class="kv"><span>Последняя синхронизация</span><b>'+t+'</b></div><div class="kv"><span>Ждёт отправки</span><b>'+dirty.size+'</b></div>'+
-      (status=='err'?'<div class="kv"><span>Ошибка</span><b style="color:var(--bad)">'+esc(errMsg)+'</b></div>':'')+
-      '<div class="row2"><button class="btn2" id="sn" type="button">Синхронизировать сейчас</button></div><button class="del" style="display:block" id="lv" type="button">Отключиться от кухни</button>';
+    el.innerHTML='<p class="note">Подключите кухню — и списки будут общими на всех телефонах (iPhone и Android). Администратор видит все цеха, каждый цех — только свои заготовки.</p>'+name+
+      '<button class="cta" id="mk" type="button">Создать кухню (я администратор)</button>'+
+      '<label for="jc">Или введите код, который вам дали</label><input id="jc" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"><div class="row2"><button class="btn1" id="jn" type="button">Войти по коду</button></div>';
+    return;
   }
+  const t=S.lastSync?new Date(S.lastSync).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'ещё не было';
+  let h='<div class="kv"><span>Вы вошли как</span><span class="role">'+esc(roleName(S.role))+'</span></div>';
+  if(S.role=='admin'){
+    h+='<p class="note">Каждому цеху выдайте его код: человек введёт его под кнопкой «Подключить» и будет видеть и вводить только заготовки своего цеха.</p>';
+    h+=STATIONS.map(s=>'<div class="coderow"><div><b>'+s.name+'</b><span>'+(S.codes[s.id]?showCode(S.codes[s.id]):'…')+'</span></div><button class="pri" data-share="'+s.id+'" type="button">Отправить</button><button data-new="'+s.id+'" type="button">Новый</button></div>').join('');
+    h+='<div class="coderow"><div><b>Код администратора (все цеха)</b><span>'+showCode(S.kitchen)+'</span></div><button class="pri" data-share="admin" type="button">Отправить</button></div>';
+  }
+  h+=name+'<div class="kv"><span>Последняя синхронизация</span><b>'+t+'</b></div><div class="kv"><span>Ждёт отправки</span><b>'+dirty.size+'</b></div>'+
+    (status=='err'?'<div class="kv"><span>Ошибка</span><b style="color:var(--bad)">'+esc(errMsg)+'</b></div>':'')+
+    '<div class="row2"><button class="btn2" id="sn" type="button">Синхронизировать сейчас</button></div><button class="del" style="display:block" id="lv" type="button">Отключиться от кухни</button>';
+  el.innerHTML=h;
 }
-$('#syncBtn').onclick=()=>{renderSettings();$('#setSheet').classList.add('on')};
+async function ensureCodes(){
+  if(!S.kitchen||S.role!=='admin'||ensureCodes.busy)return;
+  ensureCodes.busy=true;
+  try{
+    const have=(await getCodes(S.kitchen))||{},miss={};
+    for(const s of STATIONS)if(!have[s.id])miss[s.id]=makeCode();
+    if(Object.keys(miss).length){await issueCodes(S.kitchen,miss);Object.assign(have,miss)}
+    S.codes=have;save();renderSettings();
+  }catch{}finally{ensureCodes.busy=false}
+}
+$('#syncBtn').onclick=()=>{renderSettings();$('#setSheet').classList.add('on');ensureCodes()};
 $('#setClose').onclick=()=>$('#setSheet').classList.remove('on');
 $('#setSheet').onclick=e=>{if(e.target.id=='setSheet')$('#setSheet').classList.remove('on')};
 $('#setBody').onchange=e=>{if(e.target.id=='dev'){S.device=normName(e.target.value);save()}};
+
+async function sendText(text,okMsg){
+  try{
+    if(navigator.share)await navigator.share({text});
+    else{await navigator.clipboard.writeText(text);toast(okMsg||'Скопировано')}
+  }catch(err){if(err&&err.name!='AbortError')toast('Не удалось отправить — перепишите код вручную')}
+}
 $('#setBody').onclick=async e=>{
-  const id=e.target.id;
+  const id=e.target.id,shareBtn=e.target.closest('[data-share]'),newBtn=e.target.closest('[data-new]');
   if(id=='mk'){
-    S.device=normName($('#dev').value);S.kitchen=makeCode();S.cursor=0;
-    Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();sync();
+    const b=e.target;b.disabled=true;
+    const K=makeCode(),codes={};STATIONS.forEach(s=>codes[s.id]=makeCode());
+    try{
+      await issueCodes(K,codes);
+      S.device=normName($('#dev').value);S.kitchen=K;S.role='admin';S.codes=codes;S.cursor=0;
+      Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();render();sync();
+    }catch{toast('Нет связи с сервером. Проверьте интернет.',3500);b.disabled=false}
   }else if(id=='jn'){
-    S.device=normName($('#dev').value);
     const code=normCode($('#jc').value);
     if(code.length!=10){toast('Код состоит из 10 символов');return}
     const b=e.target;b.disabled=true;b.textContent='Проверяем…';
     try{
-      const rows=await pullItems(code,0);
-      if(!rows.length){toast('Кухня с таким кодом не найдена или пока пустая. Проверьте код.',4200);return}
-      S.kitchen=code;S.cursor=0;Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();sync();
+      const who=await whoami(code),role=who&&who.role;
+      if(!role){toast('Кухня с таким кодом не найдена. Проверьте код.',4000);return}
+      if(role!=='admin'){
+        const foreign=Object.values(S.items).filter(x=>x.st!==role).length;
+        if(foreign&&!confirm('На этом телефоне есть заготовки других цехов ('+foreign+'). Для цеха «'+stationOf(role).name+'» они будут убраны с телефона. Продолжить?'))return;
+        dropForeign(S.items,dirty,role);
+      }
+      S.device=normName($('#dev').value)||S.device;S.kitchen=code;S.role=role;S.codes={};S.cursor=0;
+      Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();render();sync();ensureCodes();
     }catch{toast('Нет связи с сервером. Проверьте интернет.',3500)}
-    finally{b.disabled=false;b.textContent='Подключиться'}
-  }else if(id=='cp'||id=='sh'){
-    const text='Код кухни для приложения «Заготовки»: '+showCode(S.kitchen);
-    try{
-      if(id=='sh'&&navigator.share)await navigator.share({text});
-      else{await navigator.clipboard.writeText(showCode(S.kitchen));toast('Код скопирован')}
-    }catch(err){if(err&&err.name!='AbortError')toast('Не удалось скопировать — перепишите код вручную')}
+    finally{b.disabled=false;b.textContent='Войти по коду'}
+  }else if(shareBtn){
+    const r=shareBtn.dataset.share,code=r=='admin'?S.kitchen:S.codes[r];
+    if(!code){toast('Код ещё готовится, подождите секунду');return}
+    sendText('Код для приложения «Заготовки» ('+(r=='admin'?'администратор':stationOf(r).name)+'): '+showCode(code)+'\nОткрыть приложение: '+appLink()+'\nВ приложении: значок вверху → «Войти по коду».','Скопировано. Вставьте в сообщение.');
+  }else if(newBtn){
+    const r=newBtn.dataset.new;
+    if(!confirm('Выдать новый код для цеха «'+stationOf(r).name+'»? Старый код перестанет работать.'))return;
+    const code=makeCode();
+    try{await issueCodes(S.kitchen,{[r]:code});S.codes[r]=code;save();renderSettings();toast('Новый код готов — отправьте его цеху')}
+    catch{toast('Нет связи с сервером',3000)}
   }else if(id=='sn'){sync()}
   else if(id=='lv'){
     if(dirty.size&&!confirm('Не отправлено записей: '+dirty.size+'. Они останутся только на этом телефоне. Отключиться?'))return;
-    if(!dirty.size&&!confirm('Отключиться от общей кухни? Данные на этом телефоне сохранятся.'))return;
-    S.kitchen='';S.cursor=0;dirty.clear();save();renderSettings();render();
+    if(!dirty.size&&!confirm('Отключиться от кухни? Данные на этом телефоне сохранятся.'))return;
+    S.kitchen='';S.role='admin';S.codes={};S.cursor=0;dirty.clear();save();renderSettings();render();
   }
 };
 

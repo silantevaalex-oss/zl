@@ -13,3 +13,6 @@ async function rpc(fn,args){
 }
 export const pushItems=(kitchen,items)=>rpc('zl_push',{p_kitchen:kitchen,p_items:items});
 export const pullItems=(kitchen,since)=>rpc('zl_pull',{p_kitchen:kitchen,p_since:since});
+export const whoami=code=>rpc('zl_whoami',{p_code:code});
+export const issueCodes=(admin,codes)=>rpc('zl_issue',{p_admin:admin,p_codes:codes});
+export const getCodes=admin=>rpc('zl_codes',{p_admin:admin});

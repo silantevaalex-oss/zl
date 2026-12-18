@@ -1,5 +1,5 @@
-const C='zl-v8';
-const FILES=['./','index.html','style.css?v=8','app.js?v=8','js/core.js','js/sync.js','manifest.json','icon-180.png','icon-192.png','icon-512.png'];
+const C='zl-v9';
+const FILES=['./','index.html','style.css?v=9','app.js?v=9','js/core.js','js/sync.js','manifest.json','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{
   e.waitUntil((async()=>{
     const c=await caches.open(C);

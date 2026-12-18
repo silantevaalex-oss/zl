@@ -103,3 +103,9 @@ main{padding:6px 16px 16px;max-width:640px;margin:0 auto}
 .task .more{flex:0 0 auto;margin:-12px -6px -12px -4px;padding:0 10px;align-self:stretch;display:flex;align-items:center;font-size:24px;font-weight:800;color:var(--muted);line-height:1}
 .task .nm small{line-height:1.4}.fact{color:var(--good);font-weight:700}
 .task{cursor:pointer;-webkit-user-select:none;user-select:none}
+.sheet.lock #fSt,.sheet.lock #lSt{display:none}
+.coderow{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px;margin-top:8px}
+.coderow div{flex:1;min-width:0}.coderow b{display:block;font-size:14px}.coderow span{display:block;font-weight:800;letter-spacing:.1em;font-size:16px;margin-top:2px}
+.coderow button{min-height:40px;padding:0 12px;border-radius:12px;background:var(--soft);border:1px solid var(--line);font-weight:700;font-size:13px}
+.coderow button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.role{display:inline-block;background:var(--accent-soft);border:1px solid #f0dd9a;border-radius:10px;padding:4px 10px;font-weight:800;font-size:13px}

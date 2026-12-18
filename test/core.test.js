@@ -41,3 +41,10 @@ test('подсказки по названию и очистка старых у
 });
 
 test('новая заготовка: факт и комментарий пустые',()=>{const i=mk();assert.equal(i.fact,0);assert.equal(i.cnote,'');assert.equal(i.done,false)});
+
+import {dropForeign} from '../js/core.js';
+test('цеховой аккаунт: чужие заготовки убираются с телефона',()=>{
+  const a=mk({st:'hc'}),b=mk({st:'p'}),items={[a.id]:a,[b.id]:b},dirty=new Set([a.id,b.id]);
+  assert.equal(dropForeign(items,dirty,'hc'),1);
+  assert.deepEqual(Object.keys(items),[a.id]);assert.ok(!dirty.has(b.id)&&dirty.has(a.id));
+});
