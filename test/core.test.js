@@ -42,9 +42,41 @@ test('подсказки по названию и очистка старых у
 
 test('новая заготовка: факт и комментарий пустые',()=>{const i=mk();assert.equal(i.fact,0);assert.equal(i.cnote,'');assert.equal(i.done,false)});
 
-import {dropForeign} from '../js/core.js';
+import {dropForeign,cleanRemote} from '../js/core.js';
 test('цеховой аккаунт: чужие заготовки убираются с телефона',()=>{
   const a=mk({st:'hc'}),b=mk({st:'p'}),items={[a.id]:a,[b.id]:b},dirty=new Set([a.id,b.id]);
   assert.equal(dropForeign(items,dirty,'hc'),1);
   assert.deepEqual(Object.keys(items),[a.id]);assert.ok(!dirty.has(b.id)&&dirty.has(a.id));
+});
+
+
+test('повтор предыдущего плана сохраняет количество, единицу и приоритет, но сбрасывает выполнение',()=>{
+  const i=mk({qty:2.75,unit:'л',prio:2,note:'к обеду'});i.done=true;
+  const copy=mk({qty:i.qty,unit:i.unit,prio:i.prio,note:i.note,date:'2026-12-20'});
+  assert.equal(copy.qty,2.75);assert.equal(copy.unit,'л');assert.equal(copy.prio,2);assert.equal(copy.note,'к обеду');assert.equal(copy.done,false);
+});
+test('частично выполненная задача хранит факт отдельно от плана',()=>{
+  const i=mk({qty:5});i.fact=3;assert.equal(i.qty,5);assert.equal(i.fact,3);assert.equal(i.done,false);
+});
+
+test('sync: malformed records are rejected',()=>{
+  assert.equal(cleanRemote({id:'x',st:'hc',name:'Лук',qty:1,date:'2026-02-31',ts:10}),null);
+  assert.equal(cleanRemote({id:'x',st:'hc',name:'',qty:0,date:'2026-12-19',ts:10}),null);
+});
+test('sync: transfer tombstone contains no task details and remains mergeable',()=>{
+  const local=mk({name:'секретная заготовка',qty:7});
+  const items={[local.id]:local},dirty=new Set();
+  const tomb=cleanRemote({id:local.id,st:'hc',del:true,ts:local.ts+10});
+  assert.ok(tomb);assert.equal(tomb.name,'');assert.equal(tomb.qty,0);assert.equal(tomb.date,'');
+  assert.equal(mergeRemote(items,dirty,tomb),true);assert.equal(items[local.id].del,true);
+  assert.equal(items[local.id].name,'');
+});
+
+test('sync: full record at same revision restores a transfer tombstone when the item returns to this station',()=>{
+  const local=mk({name:'вернувшаяся заготовка',qty:4});
+  const items={[local.id]:local},dirty=new Set();
+  const tomb=cleanRemote({id:local.id,st:'hc',del:true,ts:local.ts+10});
+  assert.equal(mergeRemote(items,dirty,tomb),true);assert.equal(items[local.id].name,'');
+  const restored=cleanRemote({...local,st:'hc',del:false,ts:tomb.ts});
+  assert.equal(mergeRemote(items,dirty,restored),true);assert.equal(items[local.id].name,'вернувшаяся заготовка');
 });

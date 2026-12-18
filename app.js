@@ -1,5 +1,5 @@
 import {STATIONS,UNITS,PRIOS,stationOf,dropForeign,dstr,addDays,shortDate,longDate,num,fmtQty,normName,key,makeItem,touch,
-  tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode} from './js/core.js';
+  tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode,cleanRemote} from './js/core.js';
 import {pushItems,pullItems,whoami,issueCodes,getCodes} from './js/sync.js';
 
 const $=s=>document.querySelector(s);
@@ -48,7 +48,7 @@ function row(i,mode,today,showSt){
   }
   let sub=parts.join(' · ');
   if(i.cnote)sub+=(sub?'<br>':'')+'💬 '+esc(i.cnote);
-  return '<div role="button" tabindex="0" class="task p'+i.prio+(i.done?' done':'')+'" data-id="'+i.id+'"><span class="chk">✓</span><span class="nm">'+tagsOf(i,showSt,today,mode)+'<b>'+esc(i.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><span class="qty">'+fmtQty(i.qty)+'<small>'+esc(i.unit)+'</small></span>'+(mode=='today'?'<span class="more" data-more aria-label="Подробнее">⋯</span>':'')+'</div>';
+  return '<div role="button" tabindex="0" aria-pressed="'+(i.done?'true':'false')+'" aria-label="'+esc(i.name)+(i.done?' — выполнено':' — не выполнено')+'" class="task p'+i.prio+(i.done?' done':'')+'" data-id="'+esc(i.id)+'"><span class="chk" aria-hidden="true">✓</span><span class="nm">'+tagsOf(i,showSt,today,mode)+'<b>'+esc(i.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><span class="qty">'+fmtQty(i.qty)+'<small>'+esc(i.unit)+'</small></span>'+(mode=='today'?'<span class="more" data-more aria-label="Подробнее">⋯</span>':'')+'</div>';
 }
 
 function renderChips(list,today){
@@ -114,6 +114,7 @@ function render(){
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;save();render();scrollTo(0,0)});
 $('#stations').onclick=e=>{const b=e.target.closest('[data-st]');if(!b)return;S.station=b.dataset.st;save();render()};
 
+$('#main').addEventListener('keydown',e=>{const t=e.target.closest('.task');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();t.click()}});
 $('#main').onclick=e=>{
   const t=e.target.closest('.task');
   if(t){
@@ -121,7 +122,7 @@ $('#main').onclick=e=>{
     if(S.tab=='today'&&e.target.closest('[data-more]')){openTask(i.id);return}
     if(S.tab=='today'){
       i.done=!i.done;i.doneAt=i.done?Date.now():0;i.doneBy=i.done?S.device:'';
-      if(i.done&&!(i.fact>0))i.fact=0;
+      if(!i.done)i.fact=0;
       navigator.vibrate&&navigator.vibrate(12);changed(i);
     }else openItem(i.id);
     return;
@@ -201,6 +202,7 @@ function submit(keepOpen){
   const name=normName($('#fName').value),qty=num($('#fQty').value),date=$('#fDate').value||S.planDate;
   if(!name){toast('Введите название заготовки');$('#fName').focus();return}
   if(!(qty>0)){toast('Укажите количество');$('#fQty').focus();return}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||(!F.id&&date<todayStr())){toast('Выберите корректную дату не раньше сегодняшнего дня');$('#fDate').focus();return}
   const note=normName($('#fNote').value);
   if(F.id){
     const i=S.items[F.id];
@@ -248,7 +250,7 @@ $('#tCancel').onclick=closeTask;
 $('#taskSheet').onclick=e=>{if(e.target.id=='taskSheet')closeTask()};
 $('#tOk').onclick=()=>{
   const i=S.items[T];if(!i)return;
-  const f=Math.max(0,num($('#tFact').value));
+  const f=Math.min(i.qty,Math.max(0,num($('#tFact').value)));
   i.fact=f;i.cnote=normName($('#tNote').value);
   const full=f>=i.qty;
   if(full&&!i.done){i.done=true;i.doneAt=Date.now();i.doneBy=S.device}
@@ -257,8 +259,11 @@ $('#tOk').onclick=()=>{
 };
 $('#tTomorrow').onclick=()=>{
   const i=S.items[T];if(!i)return;
-  const tm=addDays(todayStr(),1),f=Math.max(0,num($('#tFact').value)),cn=normName($('#tNote').value);
-  if(f>0&&f<i.qty){
+  const tm=addDays(todayStr(),1),f=Math.min(i.qty,Math.max(0,num($('#tFact').value))),cn=normName($('#tNote').value);
+  if(f>=i.qty){
+    Object.assign(i,{fact:i.qty,cnote:cn,done:true,doneAt:Date.now(),doneBy:S.device});
+    toast('Вся заготовка выполнена');
+  }else if(f>0){
     // сделанная часть остаётся за сегодня, остаток переносится на завтра
     const rest=makeItem({st:i.st,name:i.name,qty:Math.round((i.qty-f)*1000)/1000,unit:i.unit,prio:i.prio,date:tm,note:i.note});
     S.items[rest.id]=rest;dirty.add(rest.id);
@@ -282,11 +287,6 @@ function renderSync(){
 }
 function schedule(){if(!S.kitchen)return;clearTimeout(timer);timer=setTimeout(sync,700);renderSync()}
 
-function clean(d){
-  if(!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||!STATIONS.some(s=>s.id===d.st)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!Number.isFinite(d.ts))return null;
-  return{id:d.id,st:d.st,name:normName(d.name),qty:num(d.qty),unit:UNITS.includes(d.unit)?d.unit:'кг',prio:[0,1,2].includes(d.prio)?d.prio:0,
-    date:d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,fact:Math.max(0,num(d.fact)),cnote:normName(d.cnote),del:!!d.del,ts:d.ts};
-}
 
 async function sync(){
   if(!S.kitchen)return;
@@ -304,7 +304,7 @@ async function sync(){
       // небольшое перекрытие по курсору: транзакции других устройств могут завершиться позже, чем мы прочитали
       const rows=await pullItems(S.kitchen,Math.max(0,S.cursor-200));
       for(const r of rows){
-        const d=clean(r.data);if(!d)continue;
+        const d=cleanRemote(r.data);if(!d)continue;
         const had=S.items[d.id];
         if(mergeRemote(S.items,dirty,d)&&!d.del&&(!had||had.ts<d.ts))updates++;
         S.cursor=Math.max(S.cursor,Number(r.srv)||0);
