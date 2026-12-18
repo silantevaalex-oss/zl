@@ -1,129 +1,321 @@
+import {STATIONS,UNITS,PRIOS,stationOf,dstr,addDays,shortDate,longDate,num,fmtQty,normName,key,makeItem,touch,
+  tasksForToday,tasksForDate,mergeRemote,purgeOld,buildHistory,buildText,makeCode,normCode,showCode} from './js/core.js';
+import {pushItems,pullItems} from './js/sync.js';
+
 const $=s=>document.querySelector(s);
-const GROUPS=['Кулинарные заготовки','Мясные заготовки'];
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-// перенос старых записей (были из справочника)
-const oldCat=load('zl_cat',[]);
-let list=load('zl_list',[]).map(l=>({name:l.name,qty:l.qty,group:l.group||(oldCat.find(c=>c.id==l.id)||{}).group||GROUPS[0]}));
-let sent=load('zl_sent',false), names=load('zl_names',{}), grp=load('zl_grp',GROUPS[0]), busy=false;
-const fmt=n=>String(+(+n).toFixed(2)).replace('.',',');
-const num=s=>parseFloat(String(s).replace(',','.'));
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function toast(t,ms=2400){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms)}
-const openS=id=>$('#'+id).classList.add('on'), closeS=id=>$('#'+id).classList.remove('on');
-window.closeS=closeS;
-const dateStr=()=>new Date().toLocaleDateString('ru-RU');
-function longDate(){const s=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});return s.charAt(0).toUpperCase()+s.slice(1)}
-const changed=()=>{sent=false;save('zl_sent',false);save('zl_list',list)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='zl_state_v2';
+const todayStr=()=>dstr(new Date());
+
+/* ---------- состояние ---------- */
+const dirty=new Set();
+let S={items:{},cursor:0,kitchen:'',device:'',station:'',tab:'today',planDate:'',lastSt:'zc',lastSync:0};
+try{
+  const raw=JSON.parse(localStorage.getItem(LS)||'null');
+  if(raw&&typeof raw==='object'){S={...S,...raw,items:raw.items&&typeof raw.items==='object'?raw.items:{}};(raw.dirty||[]).forEach(id=>dirty.add(id))}
+}catch{}
+delete S.dirty;
+if(!S.planDate||S.planDate<todayStr())S.planDate=addDays(todayStr(),1);
+purgeOld(S.items);
+
+function save(){
+  try{localStorage.setItem(LS,JSON.stringify({...S,dirty:[...dirty]}));return true}
+  catch{toast('Не удалось сохранить на телефоне — проверьте память');return false}
+}
+function changed(item){touch(item);S.items[item.id]=item;dirty.add(item.id);save();render();schedule()}
+
+function toast(t,ms=2600){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms)}
+
+/* ---------- отрисовка ---------- */
+function tagsOf(i,showSt,today,mode){
+  let t='';
+  if(i.prio==2)t+='<span class="tag s">СРОЧНО</span>';else if(i.prio==1)t+='<span class="tag w">ВАЖНО</span>';
+  if(showSt)t+='<span class="tag st">'+stationOf(i.st).short+'</span>';
+  if(mode=='today'&&i.date<today&&!i.done)t+='<span class="tag old">с '+shortDate(i.date)+'</span>';
+  return t?'<div>'+t+'</div>':'';
+}
+function row(i,mode,today,showSt){
+  const sub=i.done?('Сделано'+(i.doneBy?' · '+esc(i.doneBy):'')+(i.doneAt?' · '+new Date(i.doneAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'')):esc(i.note);
+  return '<button type="button" class="task p'+i.prio+(i.done?' done':'')+'" data-id="'+i.id+'"><span class="chk">✓</span><span class="nm">'+tagsOf(i,showSt,today,mode)+'<b>'+esc(i.name)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span><span class="qty">'+fmtQty(i.qty)+'<small>'+esc(i.unit)+'</small></span></button>';
+}
+
+function renderChips(list,today){
+  const all=list;
+  const cnt=id=>all.filter(i=>(!id||i.st===id)&&(S.tab=='plan'||!i.done)).length;
+  const mk=(id,label)=>'<button type="button" data-st="'+id+'" class="'+(S.station===id?'on':'')+'">'+label+'<small>'+cnt(id)+'</small></button>';
+  $('#stations').innerHTML=mk('','Все')+STATIONS.map(s=>mk(s.id,s.short)).join('');
+}
 
 function render(){
-  $('#today').textContent=longDate();
-  $('#sCount').textContent=list.length;
-  const s=$('#sSent');s.textContent=sent?'Да':'Нет';s.style.color=sent?'var(--good)':'';
-  $('#list').innerHTML=list.length?list.map((l,i)=>`<div class="row"><div class="n">${esc(l.name)}<small>${esc(l.group.split(' ')[0])}</small></div><span class="q">${fmt(l.qty)} кг</span><button class="x" data-del="${i}" aria-label="Удалить">×</button></div>`).join(''):'<div class="empty">Список пуст.<br>Нажмите «Добавить заготовку».</div>';
-  $('#list').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{list.splice(+b.dataset.del,1);changed();render()});
-  $('#share').disabled=!list.length;
-  $('#clr').style.display=list.length?'':'none';
-  $('#nl').innerHTML=Object.keys(names).map(n=>`<option value="${esc(n)}">`).join('');
-}
-$('#clr').onclick=()=>{if(confirm('Очистить список?')){list=[];changed();render()}};
+  const today=todayStr();
+  if(S.planDate<today)S.planDate=addDays(today,1);
+  const isToday=S.tab=='today';
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab));
+  const tomorrow=addDays(today,1);
+  $('.tabs [data-tab=plan] small').textContent=S.planDate==tomorrow?'на завтра':'на '+shortDate(S.planDate);
+  $('#eyebrow').textContent=isToday?'Сегодня · что делать':(S.planDate==tomorrow?'План на завтра':S.planDate==today?'План на сегодня':'План на день');
+  $('#title').textContent=longDate(isToday?today:S.planDate);
 
-/* ---------- ввод заготовки ---------- */
-function setGrp(g){grp=g;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.g==g))}
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setGrp(b.dataset.g));
-$('#add').onclick=()=>{$('#nm').value='';$('#qv').value='';setGrp(grp);openS('addS');setTimeout(()=>$('#nm').focus(),250)};
-$('#nm').oninput=()=>{const g=names[$('#nm').value.trim()];if(g)setGrp(g)};
-const step=d=>{const v=(num($('#qv').value)||0)+d;$('#qv').value=v>0?fmt(v):''};
-$('#mi').onclick=()=>step(-.5);$('#pl2').onclick=()=>step(.5);
-document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{$('#qv').value=b.dataset.v});
-$('#ok').onclick=()=>{
-  const n=$('#nm').value.trim().replace(/\s+/g,' ');if(!n){toast('Введите название');return}
-  const q=num($('#qv').value);if(!(q>0)){toast('Выберите количество');return}
-  const ex=list.find(l=>l.group==grp&&l.name.toLowerCase()==n.toLowerCase());
-  if(ex)ex.qty+=q;else list.push({name:n,qty:q,group:grp});
-  names[n]=grp;save('zl_names',names);save('zl_grp',grp);
-  changed();closeS('addS');render();
+  const base=isToday?tasksForToday(S.items,today,''):tasksForDate(S.items,S.planDate,'');
+  renderChips(base,today);
+  const list=S.station?base.filter(i=>i.st===S.station):base;
+  const stName=S.station?stationOf(S.station).name:'';
+  let h='';
+
+  if(isToday){
+    const open=list.filter(i=>!i.done),done=list.filter(i=>i.done),total=list.length;
+    if(!total){
+      h+='<div class="empty"><b>На сегодня заготовок нет</b>'+(S.station?'Для цеха «'+esc(stName)+'». ':'')+'Список составляется вечером на вкладке «План».</div>';
+    }else{
+      const pct=Math.round(done.length/total*100);
+      h+='<div class="progress"><div class="t"><span>'+(open.length?'Осталось сделать: '+open.length:'Всё сделано 👍')+'</span><span>'+done.length+' из '+total+'</span></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
+      h+=open.map(i=>row(i,'today',today,!S.station)).join('');
+      if(done.length)h+='<div class="donehead"><span>Сделано</span><span>'+done.length+'</span></div>'+done.map(i=>row(i,'today',today,!S.station)).join('');
+    }
+    h+='<button class="link" type="button" data-act="addToday">+ Добавить заготовку на сегодня</button>';
+  }else{
+    const tm=addDays(today,1),custom=S.planDate!=today&&S.planDate!=tm;
+    h+='<div class="dayrow"><button type="button" data-act="d0" class="'+(S.planDate==today?'on':'')+'">Сегодня</button><button type="button" data-act="d1" class="'+(S.planDate==tm?'on':'')+'">Завтра</button><label style="'+(custom?'background:var(--accent-soft);border-color:var(--accent)':'')+'"><input type="date" id="pd" value="'+S.planDate+'" min="'+today+'"></label></div>';
+    h+='<button class="cta" type="button" data-act="add"><span>+</span>Добавить заготовку</button>';
+    if(!list.length){
+      const prev=tasksForDate(S.items,addDays(S.planDate,-1),S.station);
+      h+='<div class="empty"><b>Список пуст</b>Запишите, что нужно приготовить, — утром сотрудник увидит это на вкладке «Сегодня».</div>';
+      if(prev.length)h+='<button class="link" type="button" data-act="repeat">Повторить список за '+shortDate(addDays(S.planDate,-1))+' ('+prev.length+')</button>';
+    }else{
+      if(S.station)h+=list.map(i=>row(i,'plan',today,false)).join('');
+      else for(const s of STATIONS){
+        const ls=list.filter(i=>i.st===s.id);if(!ls.length)continue;
+        h+='<div class="grp"><span>'+s.name+'</span><span>'+ls.length+'</span></div>'+ls.map(i=>row(i,'plan',today,false)).join('');
+      }
+      h+='<button class="link" type="button" data-act="share">Поделиться списком</button>';
+    }
+  }
+  const m=$('#main');m.className=isToday?'':'plan';m.innerHTML=h;
+  renderSync();
+}
+
+/* ---------- действия ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;save();render();scrollTo(0,0)});
+$('#stations').onclick=e=>{const b=e.target.closest('[data-st]');if(!b)return;S.station=b.dataset.st;save();render()};
+
+$('#main').onclick=e=>{
+  const t=e.target.closest('.task');
+  if(t){
+    const i=S.items[t.dataset.id];if(!i)return;
+    if(S.tab=='today'){
+      i.done=!i.done;i.doneAt=i.done?Date.now():0;i.doneBy=i.done?S.device:'';
+      navigator.vibrate&&navigator.vibrate(12);changed(i);
+    }else openItem(i.id);
+    return;
+  }
+  const a=e.target.closest('[data-act]');if(!a)return;
+  const act=a.dataset.act,today=todayStr();
+  if(act=='add')openItem(null,S.planDate);
+  else if(act=='addToday')openItem(null,today);
+  else if(act=='d0'){S.planDate=today;save();render()}
+  else if(act=='d1'){S.planDate=addDays(today,1);save();render()}
+  else if(act=='repeat')repeatPrev();
+  else if(act=='share')shareList();
+};
+$('#main').onchange=e=>{
+  if(e.target.id=='pd'&&e.target.value&&e.target.value>=todayStr()){S.planDate=e.target.value;save();render()}
 };
 
-/* ---------- файл чек-листа (.xlsx) ---------- */
-const enc=new TextEncoder();
-const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
-const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
-function zip(files){
-  const parts=[],cd=[];let off=0;const d=new Date();
-  const dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1)),dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate());
-  for(const [name,txt] of files){
-    const nb=enc.encode(name),data=enc.encode(txt),crc=crc32(data);
-    const lh=new DataView(new ArrayBuffer(30));
-    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);
-    lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nb.length,true);lh.setUint16(28,0,true);
-    parts.push(lh.buffer,nb,data);
-    const ch=new DataView(new ArrayBuffer(46));
-    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);
-    ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
-    cd.push(ch.buffer,nb);off+=30+nb.length+data.length;
-  }
-  const cs=cd.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));
-  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
-  return new Blob([...parts,...cd,e.buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+function repeatPrev(){
+  const prev=tasksForDate(S.items,addDays(S.planDate,-1),S.station);
+  prev.forEach(p=>{const n=makeItem({...p,date:S.planDate});S.items[n.id]=n;dirty.add(n.id)});
+  save();render();schedule();toast('Скопировано заготовок: '+prev.length);
 }
-const X=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const COLS='ABCDEFGHIJK';
-function buildXlsx(){
-  const cells={};
-  const put=(c,r,v,s=0)=>{if(v===''||v==null)v=null;cells[COLS[c]+r]={v,s,n:typeof v=='number'}};
-  put(0,1,'ЧЕК-ЛИСТ КУХНИ — ЗАГОТОВОЧНЫЙ ЦЕХ',1);
-  put(0,2,'Дата:',2);put(1,2,dateStr(),3);put(3,2,'Ответственный:',2);
-  put(0,4,GROUPS[0],4);put(6,4,GROUPS[1],4);
-  const H=['Наименование заготовки','Ед.','Мин. остаток','Факт. остаток','Нужно сделать'];
-  H.forEach((h,i)=>{put(i,5,h,5);put(6+i,5,h,5)});
-  const fill=(g,c0)=>{let r=6;const m={};list.filter(l=>l.group==g).forEach(l=>{const k=l.name.trim().toLowerCase();(m[k]=m[k]||{name:l.name.trim(),q:0}).q+=l.qty});
-    Object.values(m).forEach(x=>{put(c0,r,x.name,3);put(c0+1,r,'кг',6);put(c0+2,r,null,7);put(c0+3,r,null,7);put(c0+4,r,x.q,8);r++});return r};
-  const last=Math.max(fill(GROUPS[0],0),fill(GROUPS[1],6),7)-1;
-  let rows='';
-  for(let r=1;r<=last;r++){
-    let cs='';
-    for(let c=0;c<11;c++){const a=COLS[c]+r,x=cells[a];if(!x)continue;
-      cs+=x.v==null?`<c r="${a}" s="${x.s}"/>`:x.n?`<c r="${a}" s="${x.s}"><v>${x.v}</v></c>`:`<c r="${a}" s="${x.s}" t="inlineStr"><is><t xml:space="preserve">${X(x.v)}</t></is></c>`}
-    rows+=`<row r="${r}"${r==1?' ht="26" customHeight="1"':r==5?' ht="32" customHeight="1"':''}>${cs}</row>`;
-  }
-  const w=[26,7,13,13,15,3,26,7,13,13,15].map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('');
-  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>${w}</cols><sheetData>${rows}</sheetData><mergeCells count="3"><mergeCell ref="A1:K1"/><mergeCell ref="A4:E4"/><mergeCell ref="G4:K4"/></mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/></worksheet>`;
-  const B='<border><left style="thin"><color rgb="FFBBBBBB"/></left><right style="thin"><color rgb="FFBBBBBB"/></right><top style="thin"><color rgb="FFBBBBBB"/></top><bottom style="thin"><color rgb="FFBBBBBB"/></bottom><diagonal/></border>';
-  const ctr='<alignment horizontal="center" vertical="center" wrapText="1"/>';
-  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2EE"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3C4"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${ctr}</xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${ctr}</xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">${ctr}</xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">${ctr}</xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">${ctr}</xf></cellXfs></styleSheet>`;
-  const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  const H0='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  return zip([
-    ['[Content_Types].xml',H0+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
-    ['_rels/.rels',H0+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml',H0+`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets><sheet name="Заготовочный цех" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels',H0+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]]);
+async function shareList(){
+  const text=buildText(S.items,S.planDate);
+  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Список скопирован')}}
+  catch(e){if(e&&e.name!='AbortError')toast('Не удалось поделиться')}
 }
 
-/* ---------- отправка в Telegram ---------- */
-function tableText(){
-  let t='ЗАГОТОВОЧНЫЙ ЦЕХ\nДата: '+dateStr()+'\n';
-  for(const g of GROUPS){const ls=list.filter(l=>l.group==g);if(ls.length)t+='\n'+g+':\n'+ls.map(l=>'• '+l.name+' — '+fmt(l.qty)+' кг').join('\n')+'\n'}
-  return t.trim();
+/* ---------- форма заготовки ---------- */
+const F={id:null,st:'zc',unit:'кг',prio:0,date:''};
+const QUICK={'кг':['0,5','1','2','3','5','10'],'л':['1','2','3','5','10'],'шт':['5','10','20','30','50'],'порц':['5','10','20','30','50'],'гн':['1','2','3','4','5']};
+const stepOf=u=>u=='кг'||u=='л'?.5:1;
+function segFill(id,items,sel,attr){
+  $(id).innerHTML=items.map(x=>'<button type="button" data-v="'+x.v+'" class="'+(String(x.v)===String(sel)?'on':'')+'">'+x.t+'</button>').join('');
 }
-$('#share').onclick=async()=>{
-  if(busy||!list.length)return;busy=true;
-  const name='Чек-лист заготовочный цех '+dateStr().replace(/\./g,'-')+'.xlsx';
+function drawForm(){
+  segFill('#fSt',STATIONS.map(s=>({v:s.id,t:s.short})),F.st);
+  segFill('#fUnit',UNITS.map(u=>({v:u,t:u})),F.unit);
+  segFill('#fPrio',PRIOS.map(p=>({v:p.v,t:p.name})),F.prio);
+  $('#fQuick').innerHTML=(QUICK[F.unit]||[]).map(q=>'<button type="button" data-q="'+q+'">'+q+'</button>').join('');
+}
+$('#fSt').onclick=e=>{const b=e.target.closest('button');if(b){F.st=b.dataset.v;drawForm()}};
+$('#fUnit').onclick=e=>{const b=e.target.closest('button');if(b){F.unit=b.dataset.v;drawForm()}};
+$('#fPrio').onclick=e=>{const b=e.target.closest('button');if(b){F.prio=+b.dataset.v;drawForm()}};
+$('#fQuick').onclick=e=>{const b=e.target.closest('button');if(b)$('#fQty').value=b.dataset.q};
+const bump=d=>{const v=Math.max(0,num($('#fQty').value)+d*stepOf(F.unit));$('#fQty').value=v>0?fmtQty(v):''};
+$('#qMinus').onclick=()=>bump(-1);$('#qPlus').onclick=()=>bump(1);
+$('#fName').oninput=()=>{
+  if(F.id)return;
+  const h=buildHistory(S.items)[key($('#fName').value)];
+  if(h){F.st=h.st;F.unit=h.unit;if(!$('#fQty').value)$('#fQty').value=fmtQty(h.qty);drawForm()}
+};
+$('#fName').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('#fQty').focus()}};
+$('#fQty').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('#fNote').focus()}};
+$('#fNote').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();submit(false)}};
+
+function openItem(id,date){
+  const i=id?S.items[id]:null;
+  F.id=id;
+  F.st=i?i.st:(S.station||S.lastSt);F.unit=i?i.unit:'кг';F.prio=i?i.prio:0;
+  $('#itemSheet').classList.toggle('edit',!!i);
+  $('#itemTitle').textContent=i?'Изменить заготовку':'Новая заготовка';
+  $('#fDate').value=i?i.date:date;$('#fDate').min=i&&i.date<todayStr()?i.date:todayStr();
+  $('#fName').value=i?i.name:'';$('#fQty').value=i?fmtQty(i.qty):'';$('#fNote').value=i?i.note:'';
+  $('#fOk').textContent=i?'Сохранить':'Готово';
+  $('#names').innerHTML=Object.values(buildHistory(S.items)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(h=>'<option value="'+esc(h.name)+'">').join('');
+  drawForm();$('#itemSheet').classList.add('on');
+  if(!i)setTimeout(()=>$('#fName').focus(),250);
+}
+const closeItem=()=>$('#itemSheet').classList.remove('on');
+$('#fCancel').onclick=closeItem;
+$('#itemSheet').onclick=e=>{if(e.target.id=='itemSheet')closeItem()};
+
+function submit(keepOpen){
+  const name=normName($('#fName').value),qty=num($('#fQty').value),date=$('#fDate').value||S.planDate;
+  if(!name){toast('Введите название заготовки');$('#fName').focus();return}
+  if(!(qty>0)){toast('Укажите количество');$('#fQty').focus();return}
+  const note=normName($('#fNote').value);
+  if(F.id){
+    const i=S.items[F.id];
+    Object.assign(i,{st:F.st,name,qty,unit:F.unit,prio:F.prio,date,note});
+    changed(i);closeItem();return;
+  }
+  const dup=Object.values(S.items).find(x=>!x.del&&x.date==date&&x.st==F.st&&key(x.name)==key(name)&&x.unit==F.unit);
+  if(dup){
+    dup.qty=Math.round((dup.qty+qty)*1000)/1000;dup.prio=Math.max(dup.prio,F.prio);
+    if(dup.done){dup.done=false;dup.doneAt=0;dup.doneBy=''}
+    if(note)dup.note=note;
+    changed(dup);toast('Добавлено к существующей: '+fmtQty(dup.qty)+' '+dup.unit);
+  }else{
+    const n=makeItem({st:F.st,name,qty,unit:F.unit,prio:F.prio,date,note});
+    S.items[n.id]=n;dirty.add(n.id);save();render();schedule();
+  }
+  S.lastSt=F.st;save();
+  if(keepOpen){
+    $('#fName').value='';$('#fQty').value='';$('#fNote').value='';F.prio=0;drawForm();
+    toast('Добавлено: '+name);$('#fName').focus();
+  }else closeItem();
+}
+$('#fOk').onclick=()=>submit(false);
+$('#fMore').onclick=()=>submit(true);
+$('#fDel').onclick=()=>{
+  if(!F.id||!confirm('Удалить эту заготовку?'))return;
+  const i=S.items[F.id];i.del=true;changed(i);closeItem();
+};
+
+/* ---------- синхронизация ---------- */
+let syncing=false,again=false,timer=null,status='off',errMsg='';
+function setStatus(s,msg=''){status=s;errMsg=msg;renderSync()}
+function renderSync(){
+  const s=!S.kitchen?'off':syncing?'spin':status=='err'?'err':dirty.size?'wait':'ok';
+  $('#dot').className='dot '+({ok:'ok',wait:'wait',err:'err',spin:'spin',off:''}[s]);
+  $('#syncTxt').textContent={off:'Подключить',ok:'Синхр.',wait:'Не отправлено',err:'Нет связи',spin:'Синхр…'}[s];
+  if($('#setSheet').classList.contains('on'))renderSettings();
+}
+function schedule(){if(!S.kitchen)return;clearTimeout(timer);timer=setTimeout(sync,700);renderSync()}
+
+function clean(d){
+  if(!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||!STATIONS.some(s=>s.id===d.st)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')||!Number.isFinite(d.ts))return null;
+  return{id:d.id,st:d.st,name:normName(d.name),qty:num(d.qty),unit:UNITS.includes(d.unit)?d.unit:'кг',prio:[0,1,2].includes(d.prio)?d.prio:0,
+    date:d.date,note:normName(d.note),done:!!d.done,doneBy:normName(d.doneBy),doneAt:Number(d.doneAt)||0,del:!!d.del,ts:d.ts};
+}
+
+async function sync(){
+  if(!S.kitchen)return;
+  if(syncing){again=true;return}
+  syncing=true;setStatus('spin');
   try{
-    const blob=buildXlsx(),file=new File([blob],name,{type:blob.type});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({files:[file],text:tableText()});
-      sent=true;save('zl_sent',true);
-    }else{
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
-      sent=true;save('zl_sent',true);toast('Файл сохранён. Отправьте его в Telegram.',4000);
-      setTimeout(()=>{location.href='https://t.me/share/url?url=%20&text='+encodeURIComponent(tableText())},900);
+    const ids=[...dirty];
+    for(let n=0;n<ids.length;n+=200){
+      const chunk=ids.slice(n,n+200).map(id=>S.items[id]).filter(Boolean);
+      if(chunk.length)await pushItems(S.kitchen,chunk);
+      chunk.forEach(it=>{if(S.items[it.id]&&S.items[it.id].ts===it.ts)dirty.delete(it.id)});
     }
-  }catch(e){if(!e||e.name!='AbortError')toast('Не удалось отправить: '+(e&&e.message||e),4500)}
-  busy=false;render();
+    let updates=0,calls=0;
+    for(;;){
+      // небольшое перекрытие по курсору: транзакции других устройств могут завершиться позже, чем мы прочитали
+      const rows=await pullItems(S.kitchen,Math.max(0,S.cursor-200));
+      for(const r of rows){
+        const d=clean(r.data);if(!d)continue;
+        const had=S.items[d.id];
+        if(mergeRemote(S.items,dirty,d)&&!d.del&&(!had||had.ts<d.ts))updates++;
+        S.cursor=Math.max(S.cursor,Number(r.srv)||0);
+      }
+      if(rows.length<2000||++calls>10)break;
+    }
+    S.lastSync=Date.now();purgeOld(S.items);save();status='ok';
+    syncing=false;render();
+    if(updates)toast('Обновлено с другого телефона: '+updates);
+  }catch(e){
+    syncing=false;save();setStatus('err',e&&e.name=='AbortError'?'долгий ответ сервера':String(e&&e.message||e));
+  }finally{
+    syncing=false;
+    if(again){again=false;schedule()}
+  }
+}
+setInterval(()=>{if(document.visibilityState=='visible'&&S.kitchen)sync()},15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'){render();sync()}});
+addEventListener('online',()=>sync());
+
+/* ---------- настройки / подключение кухни ---------- */
+function renderSettings(){
+  const el=$('#setBody');
+  if(el.contains(document.activeElement)&&document.activeElement.tagName=='INPUT')return; // не сбиваем ввод
+  const name='<label for="dev">Ваше имя (видно, кто что сделал)</label><input id="dev" value="'+esc(S.device)+'" placeholder="Например, Иван" autocomplete="off">';
+  if(!S.kitchen){
+    el.innerHTML='<p class="note">Подключите общую кухню — и список заготовок будет одинаковым на всех телефонах (iPhone и Android). Вечером один записывает, утром остальные видят.</p>'+name+
+      '<button class="cta" id="mk" type="button">Создать общую кухню</button>'+
+      '<label for="jc">Или введите код, который дали на кухне</label><input id="jc" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"><div class="row2"><button class="btn1" id="jn" type="button">Подключиться</button></div>';
+  }else{
+    const t=S.lastSync?new Date(S.lastSync).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'ещё не было';
+    el.innerHTML='<p class="note">Передайте этот код тем, кто будет работать с приложением: на их телефонах — «Подключить» → ввести код.</p><div class="code">'+showCode(S.kitchen)+'</div>'+
+      '<div class="row2"><button class="btn2" id="cp" type="button">Скопировать</button><button class="btn1" id="sh" type="button">Отправить код</button></div>'+name+
+      '<div class="kv"><span>Последняя синхронизация</span><b>'+t+'</b></div><div class="kv"><span>Ждёт отправки</span><b>'+dirty.size+'</b></div>'+
+      (status=='err'?'<div class="kv"><span>Ошибка</span><b style="color:var(--bad)">'+esc(errMsg)+'</b></div>':'')+
+      '<div class="row2"><button class="btn2" id="sn" type="button">Синхронизировать сейчас</button></div><button class="del" style="display:block" id="lv" type="button">Отключиться от кухни</button>';
+  }
+}
+$('#syncBtn').onclick=()=>{renderSettings();$('#setSheet').classList.add('on')};
+$('#setClose').onclick=()=>$('#setSheet').classList.remove('on');
+$('#setSheet').onclick=e=>{if(e.target.id=='setSheet')$('#setSheet').classList.remove('on')};
+$('#setBody').onchange=e=>{if(e.target.id=='dev'){S.device=normName(e.target.value);save()}};
+$('#setBody').onclick=async e=>{
+  const id=e.target.id;
+  if(id=='mk'){
+    S.device=normName($('#dev').value);S.kitchen=makeCode();S.cursor=0;
+    Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();sync();
+  }else if(id=='jn'){
+    S.device=normName($('#dev').value);
+    const code=normCode($('#jc').value);
+    if(code.length!=10){toast('Код состоит из 10 символов');return}
+    const b=e.target;b.disabled=true;b.textContent='Проверяем…';
+    try{
+      const rows=await pullItems(code,0);
+      if(!rows.length){toast('Кухня с таким кодом не найдена или пока пустая. Проверьте код.',4200);return}
+      S.kitchen=code;S.cursor=0;Object.keys(S.items).forEach(k=>dirty.add(k));save();renderSettings();sync();
+    }catch{toast('Нет связи с сервером. Проверьте интернет.',3500)}
+    finally{b.disabled=false;b.textContent='Подключиться'}
+  }else if(id=='cp'||id=='sh'){
+    const text='Код кухни для приложения «Заготовки»: '+showCode(S.kitchen);
+    try{
+      if(id=='sh'&&navigator.share)await navigator.share({text});
+      else{await navigator.clipboard.writeText(showCode(S.kitchen));toast('Код скопирован')}
+    }catch(err){if(err&&err.name!='AbortError')toast('Не удалось скопировать — перепишите код вручную')}
+  }else if(id=='sn'){sync()}
+  else if(id=='lv'){
+    if(dirty.size&&!confirm('Не отправлено записей: '+dirty.size+'. Они останутся только на этом телефоне. Отключиться?'))return;
+    if(!dirty.size&&!confirm('Отключиться от общей кухни? Данные на этом телефоне сохранятся.'))return;
+    S.kitchen='';S.cursor=0;dirty.clear();save();renderSettings();render();
+  }
 };
 
 render();
+if(S.kitchen)sync();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -7,41 +7,61 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Заготовки">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f4f4f1">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
-<title>Заготовочный цех</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=7">
+<title>Заготовки</title>
 </head>
 <body>
 <header>
-  <h1>Заготовочный цех</h1>
-  <p>Чек-лист кухни</p>
-</header>
-<main>
-  <div class="eyebrow">СЕГОДНЯ</div>
-  <h2 class="today" id="today"></h2>
-  <div class="stats">
-    <div class="stat"><span>Позиций</span><strong id="sCount">0</strong></div>
-    <div class="stat"><span>Отправлено</span><strong id="sSent">Нет</strong></div>
+  <div class="hrow">
+    <div>
+      <div class="eyebrow" id="eyebrow"></div>
+      <h1 id="title"></h1>
+    </div>
+    <button class="sync" id="syncBtn" type="button" aria-label="Синхронизация и настройки"><i class="dot" id="dot"></i><span id="syncTxt"></span></button>
   </div>
-  <button class="create" id="add" type="button"><span class="ci">+</span><strong>Добавить заготовку</strong></button>
-  <h3 class="sect">Список на сегодня</h3>
-  <div class="panel" id="list"></div>
-  <button class="link" id="clr" type="button">Очистить список</button>
-</main>
-<div class="bar"><button class="share" id="share" type="button">Поделиться в Telegram</button></div>
+  <nav class="chips" id="stations" aria-label="Цех"></nav>
+</header>
 
-<div class="sheet" id="addS"><div>
-  <h2>Новая заготовка</h2>
-  <input id="nm" placeholder="Название" autocomplete="off" list="nl" enterkeyhint="next">
-  <datalist id="nl"></datalist>
-  <div class="seg"><button type="button" data-g="Кулинарные заготовки">Кулинарные</button><button type="button" data-g="Мясные заготовки">Мясные</button></div>
-  <div class="step"><button id="mi" type="button">−</button><input id="qv" inputmode="decimal" placeholder="0 кг"><button id="pl2" type="button">+</button></div>
-  <div class="chips"><button type="button" data-v="0,5">0,5</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button></div>
-  <div class="two"><button class="btn2" onclick="closeS('addS')">Отмена</button><button class="btn1" id="ok">Добавить</button></div>
+<main id="main"></main>
+
+<nav class="tabs">
+  <button type="button" data-tab="today" class="on"><b>Сегодня</b><small>что делать</small></button>
+  <button type="button" data-tab="plan"><b>План</b><small>на завтра</small></button>
+</nav>
+
+<div class="sheet" id="itemSheet"><div class="card">
+  <h2 id="itemTitle">Новая заготовка</h2>
+  <label>Цех</label>
+  <div class="seg" id="fSt"></div>
+  <label for="fDate">День</label>
+  <input id="fDate" type="date">
+  <label for="fName">Заготовка</label>
+  <input id="fName" placeholder="Например, лук фри" autocomplete="off" list="names" enterkeyhint="next">
+  <datalist id="names"></datalist>
+  <label for="fQty">Количество</label>
+  <div class="step"><button id="qMinus" type="button" aria-label="Меньше">−</button><input id="fQty" inputmode="decimal" placeholder="0" autocomplete="off"><button id="qPlus" type="button" aria-label="Больше">+</button></div>
+  <div class="seg small" id="fUnit"></div>
+  <div class="quick" id="fQuick"></div>
+  <label>Приоритет</label>
+  <div class="seg prio" id="fPrio"></div>
+  <label for="fNote">Заметка (необязательно)</label>
+  <input id="fNote" placeholder="Например, к 11:00" autocomplete="off" enterkeyhint="done">
+  <div class="two" id="addBtns"><button class="btn2" id="fMore" type="button">Добавить и ещё</button><button class="btn1" id="fOk" type="button">Готово</button></div>
+  <button class="del" id="fDel" type="button">Удалить заготовку</button>
+  <button class="cancel" id="fCancel" type="button">Отмена</button>
 </div></div>
-<div class="toast" id="toast"></div>
-<script src="app.js"></script>
+
+<div class="sheet" id="setSheet"><div class="card">
+  <h2>Синхронизация</h2>
+  <div id="setBody"></div>
+  <button class="cancel" id="setClose" type="button">Закрыть</button>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
