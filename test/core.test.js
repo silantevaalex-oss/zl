@@ -71,3 +71,12 @@ test('sync: transfer tombstone contains no task details and remains mergeable',(
   assert.equal(mergeRemote(items,dirty,tomb),true);assert.equal(items[local.id].del,true);
   assert.equal(items[local.id].name,'');
 });
+
+test('sync: full record at same revision restores a transfer tombstone when the item returns to this station',()=>{
+  const local=mk({name:'вернувшаяся заготовка',qty:4});
+  const items={[local.id]:local},dirty=new Set();
+  const tomb=cleanRemote({id:local.id,st:'hc',del:true,ts:local.ts+10});
+  assert.equal(mergeRemote(items,dirty,tomb),true);assert.equal(items[local.id].name,'');
+  const restored=cleanRemote({...local,st:'hc',del:false,ts:tomb.ts});
+  assert.equal(mergeRemote(items,dirty,restored),true);assert.equal(items[local.id].name,'вернувшаяся заготовка');
+});

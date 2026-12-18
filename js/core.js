@@ -62,7 +62,11 @@ export function tasksForDate(items,date,st){
 /** Слияние чужой записи: побеждает та, у которой ts больше. */
 export function mergeRemote(items,dirty,remote){
   const l=items[remote.id];
-  if(!l||remote.ts>l.ts){items[remote.id]=remote;dirty.delete(remote.id);return true}
+  const localTransferTombstone=!!l&&!!l.del&&!l.name&&!(l.qty>0);
+  const remoteFullRecord=!remote.del&&!!remote.name&&remote.qty>0;
+  if(!l||remote.ts>l.ts||(localTransferTombstone&&remoteFullRecord&&remote.ts===l.ts)){
+    items[remote.id]=remote;dirty.delete(remote.id);return true;
+  }
   return false;
 }
 
